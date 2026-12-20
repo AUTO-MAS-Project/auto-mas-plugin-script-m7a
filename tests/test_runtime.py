@@ -101,6 +101,7 @@ class _FakeTaskBase:
 class _FakeScriptInfo(_FakeTaskBase):
     def __init__(self, config):
         super().__init__(status="等待")
+        self.info.name = "M7A"
         self._config = config
         self.current = SimpleNamespace(index=None, log="")
         self.users = {}
@@ -1317,7 +1318,10 @@ async def test_finish_clears_running_account_when_cancelled(
     node.status = "运行"
     task_info.info.status = "cancelled"
 
+    save = AsyncMock()
+    monkeypatch.setattr("m7a_adapter.tasks.worker.save_history", save)
     await worker.finish()
+    assert save.await_args.args[0].status == "cancelled"
     assert node.status == "已取消"
 
 
@@ -1365,7 +1369,10 @@ async def test_finish_leaves_completed_account_alone(
     worker, _, node, _ = _worker(monkeypatch, scripts, sid, root, user_id)
     node.status = "完成"
 
+    save = AsyncMock()
+    monkeypatch.setattr("m7a_adapter.tasks.worker.save_history", save)
     await worker.finish()
+    assert save.await_args.args[0].status == "success"
     assert node.status == "完成"
 
 

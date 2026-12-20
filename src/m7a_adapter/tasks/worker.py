@@ -7,16 +7,19 @@ import time
 from collections import deque
 from collections.abc import Awaitable, Iterable
 from dataclasses import replace
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 from auto_mas_core import AutoProxyWorker, DeviceHandle, UserEntry
+from auto_mas_core.host.models_schema import HistoryWrite
 from auto_mas_core.host.utils import get_logger
 
 from m7a_adapter.cli import probe
 from m7a_adapter.cli.errors import EXIT_BUSY, M7ACliError, is_retryable_exit
 from m7a_adapter.cli.runner import RunResult, RunTarget, run_target
 from m7a_adapter.config.user import M7AUserConfig
+from m7a_adapter.history import save_history
 from m7a_adapter.notify import send_result
 from m7a_adapter.tasks.expander import M7AExpander, now_iso
 
@@ -56,6 +59,7 @@ class M7AWorker(AutoProxyWorker):
     ) -> None:
         super().__init__(expander, user, config, device=device)
         self.expander: M7AExpander = expander
+        self._started_at = datetime.now().astimezone()
         self._log_buffer: list[str] = []
         self._window: deque[str] = deque(maxlen=LOG_WINDOW_LINES)
         self._last_flush = 0.0
@@ -535,6 +539,21 @@ class M7AWorker(AutoProxyWorker):
 
         if self._stopped() and self.user_info.status == "运行":
             await self.user_info.set_state(status="已取消")
+
+        state = self.user_info.status
+        status = {"完成": "success", "已取消": "cancelled", "跳过": "skipped"}.get(
+            state, "error"
+        )
+        await save_history(
+            HistoryWrite(
+                time=self._started_at,
+                username=self.user_info.info.name,
+                script_name=self.script_info.info.name,
+                status=status,
+                message=self._window[-1] if self._window else state,
+                logs="\n".join(self._window),
+            )
+        )
 
     async def _sleep_or_stop(self, seconds: float) -> bool:
         """可被停止打断的等待；返回是否被停止。
