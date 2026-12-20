@@ -16,6 +16,7 @@ logger = get_logger("三月七插件")
 class Plugin(ScriptAdapterPlugin):
     """一个安装目录、一组账号，运行交给上游 m7a.exe。"""
 
+    wants = ("obs.save_replay",)
     script_type_key = "M7A"
     api_router = router
     decl = ScriptTypeDecl(

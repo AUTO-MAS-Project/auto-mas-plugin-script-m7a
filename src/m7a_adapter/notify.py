@@ -65,6 +65,8 @@ async def send_result(
         account_name=account_name, target=target, result=result
     )
     try:
-        await Notify.send_user(payload, user_config)  # type: ignore[arg-type]
+        delivery = await Notify.send_user(payload, user_config)  # type: ignore[arg-type]
+        if delivery.attempted == 0:
+            logger.debug("三月七结果通知没有可投递的目标")
     except Exception as error:  # noqa: BLE001 - 通知失败不影响任务结论
         logger.warning(f"三月七结果通知发送失败：{error}")
