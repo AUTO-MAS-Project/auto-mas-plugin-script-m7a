@@ -1,4 +1,4 @@
-"""非主桌面只转换执行位置；代码复用真实声明、配置投影和 L3。"""
+"""用已发布 dev6 SDK 验证桌面分身，以及插件启动和安装边界。"""
 
 from __future__ import annotations
 
@@ -8,10 +8,9 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
-from app.config.task_projection import _export_task_input
-from app.execution_session.projection import runtime_paths
-from app.execution_session.remote_runner import project_worker_script
+from auto_mas_core import encrypted
 from auto_mas_core.adapters.script import ExecutionSessionCheckContext
+from auto_mas_core.execution_session import ExecutionSessionSpec
 
 from m7a_adapter import PLUGIN
 from m7a_adapter.cli.probe import UpstreamStatus
@@ -20,7 +19,7 @@ from m7a_adapter.config.user import M7AUserConfig
 from m7a_adapter.tasks import expander as l3
 
 
-@pytest.mark.parametrize("kind", ["main", "child_session", "local_user"])
+@pytest.mark.parametrize("kind", ["main", "child_session"])
 @pytest.mark.asyncio
 async def test_declaration_uses_native_cli_not_game_binding(
     tmp_path, monkeypatch, kind
@@ -28,37 +27,26 @@ async def test_declaration_uses_native_cli_not_game_binding(
     monkeypatch.setattr("m7a_adapter.plugin.sys.platform", "win32")
     config = M7AConfig()
     config.info.path = tmp_path
-    # 已发布 dev6 的 context 形状不变；旧宿主不构造 local_user，新宿主带 channel_id。
-    context = ExecutionSessionCheckContext(
-        SimpleNamespace(
-            kind=kind, channel_id="test-a" if kind == "local_user" else None
-        )
-    )
+    context = ExecutionSessionCheckContext(ExecutionSessionSpec(kind=kind))
     expected = None if kind == "main" else "unsupported_config"
     assert await PLUGIN.decl.execution_session_reason(config, context) == expected
     (tmp_path / "m7a.exe").touch()
-    assert await PLUGIN.decl.execution_session_reason(config, context) == (
-        "unsupported_config" if kind == "local_user" else None
-    )
+    assert await PLUGIN.decl.execution_session_reason(config, context) is None
     monkeypatch.setattr("m7a_adapter.plugin.sys.platform", "linux")
     assert await PLUGIN.decl.execution_session_reason(config, context) == expected
 
 
-def test_real_host_projection_uses_original_fields_and_excludes_credentials(tmp_path):
-    config = M7AConfig()
-    config.info.path = tmp_path
-    # 读取真实配置投影：凭据字段即便为空也必须完全不出现在 wire 上。
-    sent = project_worker_script(config)
-    assert sent["info"]["path"] == str(tmp_path)
-    assert "mirror_chyan_cdk" not in sent.get("updates", {})
-    user = M7AUserConfig()
-    user.info.task = "routine"
-    user.info.account = "fixture"
-    entry = _export_task_input(user)
-    assert entry["info"]["task"] == "routine" and entry["info"]["account"] == "fixture"
-    assert {("data", key) for key in user.data.__class__.model_fields} <= runtime_paths(
-        user, entry
+def test_session_declaration_reuses_account_schema_and_marks_update_credential():
+    # SDK 的加密标记是插件侧契约：不锁定宿主私有的投影实现或假造其消息。
+    decl = PLUGIN.decl
+    assert decl.script_type is M7AConfig
+    assert decl.user_type is M7AUserConfig
+    assert {"task", "account"} <= M7AUserConfig.InfoFields.model_fields.keys()
+    assert {"last_run_id", "last_status", "last_finished_at"} <= (
+        M7AUserConfig.DataFields.model_fields.keys()
     )
+    marker = M7AConfig.UpdateFields.model_fields["mirror_chyan_cdk"]
+    assert encrypted() in marker.metadata
 
 
 @pytest.mark.parametrize(
