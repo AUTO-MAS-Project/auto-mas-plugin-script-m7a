@@ -20,6 +20,7 @@ class Plugin(ScriptAdapterPlugin):
     script_type_key = "M7A"
     api_router = router
     decl = ScriptTypeDecl(
+        activity_game="starrail",
         script_type=M7AConfig,
         user_type=M7AUserConfig,
         plan_type=None,

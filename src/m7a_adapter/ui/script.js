@@ -27,35 +27,37 @@ globalThis.__AUTO_MAS_PLUGIN_MODULE__ = (function () {
 
       // 本地草稿：只保存时回写，丢失焦点或切换选项才提交。
       const draft = reactive({
-        Name: '',
-        Path: '',
-        InstalledVersion: '',
-        AutoUpdateMode: 'BeforeRun',
-        Source: 'GitHub',
-        Channel: 'stable',
-        MirrorChyanCDK: '',
-        LastResult: '',
-        RunTimeLimit: 60,
-        RunTimesLimit: 2,
-        HardTimeLimit: 120,
+        name: '',
+        path: '',
+        installed_version: '',
+        auto_update_mode: 'BeforeRun',
+        source: 'GitHub',
+        channel: 'stable',
+        mirror_chyan_cdk: '',
+        last_result: '',
+        failure_replay_enabled: false,
+        run_time_limit: 60,
+        run_times_limit: 2,
+        hard_time_limit: 120,
       })
 
       function sync() {
         const values = panel.values.value ?? {}
-        const info = values.Info ?? {}
-        const update = values.Update ?? {}
-        const run = values.Run ?? {}
-        draft.Name = info.Name ?? ''
-        draft.Path = info.Path ?? ''
-        draft.InstalledVersion = info.InstalledVersion ?? ''
-        draft.AutoUpdateMode = update.AutoUpdateMode ?? 'BeforeRun'
-        draft.Source = update.Source ?? 'GitHub'
-        draft.Channel = update.Channel ?? 'stable'
-        draft.MirrorChyanCDK = update.MirrorChyanCDK ?? ''
-        draft.LastResult = update.LastResult ?? ''
-        draft.RunTimeLimit = run.RunTimeLimit ?? 60
-        draft.RunTimesLimit = run.RunTimesLimit ?? 2
-        draft.HardTimeLimit = run.HardTimeLimit ?? 120
+        const info = values.info ?? {}
+        const update = values.updates ?? {}
+        const run = values.run ?? {}
+        draft.name = info.name ?? ''
+        draft.path = info.path ?? ''
+        draft.installed_version = info.installed_version ?? ''
+        draft.auto_update_mode = update.auto_update_mode ?? 'BeforeRun'
+        draft.source = update.source ?? 'GitHub'
+        draft.channel = update.channel ?? 'stable'
+        draft.mirror_chyan_cdk = update.mirror_chyan_cdk ?? ''
+        draft.last_result = update.last_result ?? ''
+        draft.failure_replay_enabled = run.failure_replay_enabled ?? false
+        draft.run_time_limit = run.run_time_limit ?? 60
+        draft.run_times_limit = run.run_times_limit ?? 2
+        draft.hard_time_limit = run.hard_time_limit ?? 120
       }
 
       watch(
@@ -79,10 +81,10 @@ globalThis.__AUTO_MAS_PLUGIN_MODULE__ = (function () {
         try {
           const outcome = await panel.runAction(group, field)
           if (outcome === 'error') {
-            panel.notify('error', text('panel.actionFailed') || 'Action failed')
+            panel.notify('error', text('panel.actionFailed') || 'action failed')
           }
         } catch {
-          panel.notify('error', text('panel.actionFailed') || 'Action failed')
+          panel.notify('error', text('panel.actionFailed') || 'action failed')
         } finally {
           busyAction.value = ''
         }
@@ -93,12 +95,12 @@ globalThis.__AUTO_MAS_PLUGIN_MODULE__ = (function () {
       async function pickPath() {
         const result = await panel.pickPath({
           mode: 'folder',
-          title: text('Info.Path.label'),
-          defaultPath: draft.Path || undefined,
+          title: text('info.path.label'),
+          defaultPath: draft.path || undefined,
         })
         if (result?.path) {
-          draft.Path = result.path
-          await save('Info', 'Path', result.path)
+          draft.path = result.path
+          await save('info', 'path', result.path)
         }
       }
 
@@ -131,7 +133,7 @@ globalThis.__AUTO_MAS_PLUGIN_MODULE__ = (function () {
             'onUpdate:value': value => {
               if (typeof value === 'number') draft[field] = value
             },
-            onBlur: () => void save('Run', field, draft[field]),
+            onBlur: () => void save('run', field, draft[field]),
           })
         )
 
@@ -184,36 +186,36 @@ globalThis.__AUTO_MAS_PLUGIN_MODULE__ = (function () {
         h('div', { class: 'm7a-page' }, [
           h(
             ui.SectionCard,
-            { variant: 'plain', title: text('Info.label') ?? 'Info' },
+            { variant: 'plain', title: text('info.label') ?? 'info' },
             {
               default: () => [
                 h('div', { class: 'm7a-grid m7a-grid--name-path' }, [
                   fieldFrame(
-                    label('Info', 'Name'),
+                    label('info', 'name'),
                     h(antd.Input, {
-                      value: draft.Name,
+                      value: draft.name,
                       size: 'large',
                       disabled: disabled.value,
                       'onUpdate:value': value => {
-                        draft.Name = value ?? ''
+                        draft.name = value ?? ''
                       },
-                      onBlur: () => void save('Info', 'Name', draft.Name),
+                      onBlur: () => void save('info', 'name', draft.name),
                     })
                   ),
                   fieldFrame(
-                    label('Info', 'Path'),
+                    label('info', 'path'),
                     // 「查找安装」紧跟目录选择按钮，作为路径选择器的后续按钮。
                     h(
                       ui.PathPickerField,
                       {
-                        modelValue: draft.Path,
+                        modelValue: draft.path,
                         mode: 'folder',
                         size: 'large',
-                        placeholder: text('Info.Path.label') ?? 'Path',
+                        placeholder: text('info.path.label') ?? 'path',
                         pickLabel: text('panel.pickFolder') ?? 'Choose folder',
                         disabled: disabled.value,
                         'onUpdate:modelValue': value => {
-                          draft.Path = value ?? ''
+                          draft.path = value ?? ''
                         },
                         onPick: () => void pickPath(),
                       },
@@ -223,11 +225,11 @@ globalThis.__AUTO_MAS_PLUGIN_MODULE__ = (function () {
                             antd.Button,
                             {
                               size: 'large',
-                              loading: actionLoading('Action', 'Discover'),
+                              loading: actionLoading('action', 'discover'),
                               disabled: disabled.value,
-                              onClick: () => void run('Action', 'Discover'),
+                              onClick: () => void run('action', 'discover'),
                             },
-                            () => text('Action.Discover.label') ?? 'Discover'
+                            () => text('action.discover.label') ?? 'discover'
                           ),
                       }
                     )
@@ -238,75 +240,79 @@ globalThis.__AUTO_MAS_PLUGIN_MODULE__ = (function () {
           ),
           h(
             ui.SectionCard,
-            { variant: 'plain', title: text('Update.label') ?? 'Update' },
+            { variant: 'plain', title: text('updates.label') ?? 'updates' },
             {
               default: () => [
                 h('div', { class: 'm7a-grid m7a-grid--version' }, [
-                  readOnly(draft.InstalledVersion, label('Info', 'InstalledVersion')),
+                  readOnly(draft.installed_version, label('info', 'installed_version')),
                   h('div', { class: 'm7a-inline m7a-inline--update' }, [
-                    runActionButton('Action', 'CheckUpdate', 'default'),
-                    runActionButton('Action', 'Update', 'primary'),
+                    runActionButton('action', 'check_update', 'default'),
+                    runActionButton('action', 'apply_update', 'primary'),
                   ]),
                 ]),
                 h('div', { class: 'm7a-grid m7a-grid--two' }, [
                   selectField(
-                    'Update',
-                    'AutoUpdateMode',
-                    draft.AutoUpdateMode,
+                    'updates',
+                    'auto_update_mode',
+                    draft.auto_update_mode,
                     ['Off', 'BeforeRun'],
-                    label('Update', 'AutoUpdateMode'),
+                    label('updates', 'auto_update_mode'),
                     value => {
-                      draft.AutoUpdateMode = value
+                      draft.auto_update_mode = value
                     }
                   ),
                   selectField(
-                    'Update',
-                    'Source',
-                    draft.Source,
+                    'updates',
+                    'source',
+                    draft.source,
                     ['GitHub', 'MirrorChyan'],
-                    label('Update', 'Source'),
+                    label('updates', 'source'),
                     value => {
-                      draft.Source = value
+                      draft.source = value
                     }
                   ),
                   selectField(
-                    'Update',
-                    'Channel',
-                    draft.Channel,
+                    'updates',
+                    'channel',
+                    draft.channel,
                     ['stable', 'beta'],
-                    label('Update', 'Channel'),
+                    label('updates', 'channel'),
                     value => {
-                      draft.Channel = value
+                      draft.channel = value
                     }
                   ),
                   fieldFrame(
-                    label('Update', 'MirrorChyanCDK'),
+                    label('updates', 'mirror_chyan_cdk'),
                     h(antd.Input.Password, {
-                      value: draft.MirrorChyanCDK,
+                      value: draft.mirror_chyan_cdk,
                       size: 'large',
                       autocomplete: 'off',
                       disabled: disabled.value,
                       'onUpdate:value': value => {
-                        draft.MirrorChyanCDK = value ?? ''
+                        draft.mirror_chyan_cdk = value ?? ''
                       },
                       onBlur: () =>
-                        void save('Update', 'MirrorChyanCDK', draft.MirrorChyanCDK),
+                        void save('updates', 'mirror_chyan_cdk', draft.mirror_chyan_cdk),
                     })
                   ),
-                  readOnly(draft.LastResult, label('Update', 'LastResult')),
+                  readOnly(draft.last_result, label('updates', 'last_result')),
                 ]),
               ],
             }
           ),
           h(
             ui.SectionCard,
-            { variant: 'plain', title: text('Run.label') ?? 'Run' },
+            { variant: 'plain', title: text('run.label') ?? 'run' },
             {
               default: () => [
                 h('div', { class: 'm7a-grid m7a-grid--three' }, [
-                  numberField('RunTimeLimit', label('Run', 'RunTimeLimit')),
-                  numberField('RunTimesLimit', label('Run', 'RunTimesLimit')),
-                  numberField('HardTimeLimit', label('Run', 'HardTimeLimit')),
+                  numberField('run_time_limit', label('run', 'run_time_limit')),
+                  numberField('run_times_limit', label('run', 'run_times_limit')),
+                  fieldFrame(label('run', 'failure_replay_enabled'), h(antd.Switch, {
+                    checked: draft.failure_replay_enabled, disabled: disabled.value,
+                    onChange: value => void save('run', 'failure_replay_enabled', value),
+                  })),
+                  numberField('hard_time_limit', label('run', 'hard_time_limit')),
                 ]),
               ],
             }

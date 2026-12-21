@@ -61,13 +61,13 @@ class M7AExpander(UserExpander[M7AConfig]):
         """校验安装形态与上游环境；上游忙记良性跳过，环境未就绪记异常。"""
 
         try:
-            root = require_install(self.script_config.Info.Path)
+            root = require_install(self.script_config.info.path)
         except M7AUnsupported as error:
             return str(error)
         except M7ANotInstalled as error:
             return str(error)
-        if not self.script_config.Info.InstalledVersion:
-            self.script_config.Info.InstalledVersion = read_version(root)
+        if not self.script_config.info.installed_version:
+            self.script_config.info.installed_version = read_version(root)
         try:
             # 不能用下拉缓存：上一次运行结束后 30 秒内仍会报告 active_run。
             snapshot = await probe.status_fresh(root)
@@ -86,7 +86,7 @@ class M7AExpander(UserExpander[M7AConfig]):
         return None
 
     async def prepare(self) -> None:
-        root = require_install(self.script_config.Info.Path)
+        root = require_install(self.script_config.info.path)
         self._root = root
         self._access.enter_context(script_install.installation_access(root))
         try:
@@ -110,16 +110,16 @@ class M7AExpander(UserExpander[M7AConfig]):
         if self._auto_update_done:
             return
         self._auto_update_done = True
-        update = self.script_config.Update
-        if update.AutoUpdateMode != "BeforeRun":
+        update = self.script_config.updates
+        if update.auto_update_mode != "BeforeRun":
             return
         try:
             outcome = await asyncio.wait_for(
                 install_update(
                     root,
-                    source=update.Source,
-                    channel=update.Channel,
-                    cdk=update.MirrorChyanCDK,
+                    source=update.source,
+                    channel=update.channel,
+                    cdk=update.mirror_chyan_cdk,
                     proxy=Config.proxy,
                     download_dir=Path.cwd() / "data" / "m7a_update",
                     send_log=self._log,
@@ -144,7 +144,7 @@ class M7AExpander(UserExpander[M7AConfig]):
             raise RuntimeError(outcome.message or "三月七更新未完成")
         if outcome.updated:
             self._log(outcome.message)
-        self.script_config.Info.InstalledVersion = read_version(root)
+        self.script_config.info.installed_version = read_version(root)
         await self.script_config.commit()
 
     def _log(self, message: str) -> None:

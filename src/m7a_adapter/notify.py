@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from auto_mas_core import UserEntry
+from auto_mas_core.host.models_task import TaskItem
 from auto_mas_core.host.utils import get_logger
 from auto_mas_core.notify import Notify, NotifyPayload
 
@@ -48,24 +50,21 @@ def build_result_payload(
 
 async def send_result(
     *,
-    user_config: object,
+    user_config: UserEntry,
+    task_info: TaskItem,
     account_name: str,
     target: str,
     result: RunResult,
 ) -> None:
     """按账号通知设置投递；失败只记日志，不改变任务结果。"""
 
-    try:
-        enabled = bool(getattr(getattr(user_config, "Notify", None), "Enabled", False))
-    except Exception:  # noqa: BLE001 - 配置形态由宿主保证，这里只防意外
-        enabled = False
-    if not enabled:
-        return
     payload = build_result_payload(
         account_name=account_name, target=target, result=result
     )
     try:
-        delivery = await Notify.send_user(payload, user_config)  # type: ignore[arg-type]
+        delivery = await Notify.push_statistics_report(
+            payload=payload, user_config=user_config, task_info=task_info
+        )
         if delivery.attempted == 0:
             logger.debug("三月七结果通知没有可投递的目标")
     except Exception as error:  # noqa: BLE001 - 通知失败不影响任务结论

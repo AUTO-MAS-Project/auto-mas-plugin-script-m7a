@@ -15,12 +15,12 @@ class _Cfg:
     """动作只读写这几个字段；用轻量替身避免激活整套宿主配置。"""
 
     def __init__(self, root: Path | None) -> None:
-        self.Info = SimpleNamespace(Name="m7a", Path=root, InstalledVersion="")
-        self.Update = SimpleNamespace(
-            Source="GitHub",
-            Channel="stable",
-            MirrorChyanCDK="",
-            LastResult="",
+        self.info = SimpleNamespace(name="m7a", path=root, installed_version="")
+        self.updates = SimpleNamespace(
+            source="GitHub",
+            channel="stable",
+            mirror_chyan_cdk="",
+            last_result="",
         )
         self.commits = 0
 
@@ -57,7 +57,7 @@ async def test_open_client_without_path_raises_readable_plugin_error() -> None:
         await actions.open_client(script)
     assert "请先在「基本信息」里选择三月七安装目录" in str(error.value)
     assert "打开客户端失败" in str(error.value)
-    assert script.Update.LastResult == str(error.value)
+    assert script.updates.last_result == str(error.value)
 
 
 @pytest.mark.asyncio
@@ -85,7 +85,7 @@ async def test_open_client_launches_gui_and_records_result(
     message = await actions.open_client(script)
     assert "已打开三月七" in message
     assert launched == [(root / "March7th Launcher.exe", root)]
-    assert script.Update.LastResult == message
+    assert script.updates.last_result == message
     assert script.commits >= 1
 
 
@@ -151,8 +151,8 @@ async def test_discover_sets_path_and_version(tmp_path: Path, monkeypatch) -> No
     )
     message = await actions.discover_install(script)
     assert "已找到三月七安装" in message
-    assert script.Info.Path == root
-    assert script.Info.InstalledVersion == "2026.12.10"
+    assert script.info.path == root
+    assert script.info.installed_version == "2026.12.10"
 
 
 @pytest.mark.asyncio
@@ -202,7 +202,7 @@ async def test_trigger_result_surfaces_action_error_message(
     M7AConfig.related_config = {"games": games, "PlanConfig": plans}
     M7AUserConfig.related_config = M7AConfig.related_config
 
-    sid = scripts.add(M7AConfig, payload={"Info": {"Name": "m7a"}})
+    sid = scripts.add(M7AConfig, payload={"info": {"name": "m7a"}})
     await scripts.commit()
     entry = scripts[sid]
 
@@ -210,7 +210,7 @@ async def test_trigger_result_surfaces_action_error_message(
     config_manager.initialize_triggers(background, max_running=1)
     try:
         uid = config_manager.submit_trigger(
-            entry, group="Action", field="CheckUpdate", value=True
+            entry, group="action", field="check_update", value=True
         )
         assert await background.get_group("config-triggers").drain(10)
         # 新宿主通过后台任务注册表提供相同的触发结果，旧 SDK 仍由配置管理器返回。
