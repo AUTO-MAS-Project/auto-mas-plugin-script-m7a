@@ -21,20 +21,20 @@ globalThis.__AUTO_MAS_PLUGIN_MODULE__ = (function () {
       })
 
       const disabled = computed(() => panel.locked.value || panel.busy.value)
-      const info = computed(() => panel.values.value?.Info ?? {})
+      const info = computed(() => panel.values.value?.info ?? {})
 
-      const installPath = computed(() => String(info.value.InstallPath ?? '').trim())
+      const installPath = computed(() => String(info.value.install_path ?? '').trim())
       const targetKind = computed(() =>
-        info.value.TargetKind === 'Workflow' ? 'Workflow' : 'Task'
+        info.value.target_kind === 'Workflow' ? 'Workflow' : 'Task'
       )
 
-      const draft = reactive({ Task: '', Workflow: '', Account: '' })
+      const draft = reactive({ task: '', workflow: '', account: '' })
       watch(
         () => [panel.configRevision.value, info.value],
         () => {
-          draft.Task = String(info.value.Task ?? '')
-          draft.Workflow = String(info.value.Workflow ?? '')
-          draft.Account = String(info.value.Account ?? '')
+          draft.task = String(info.value.task ?? '')
+          draft.workflow = String(info.value.workflow ?? '')
+          draft.account = String(info.value.account ?? '')
         },
         { immediate: true, deep: true }
       )
@@ -86,10 +86,10 @@ globalThis.__AUTO_MAS_PLUGIN_MODULE__ = (function () {
         try {
           const outcome = await panel.runAction(group, field)
           if (outcome === 'error') {
-            panel.notify('error', text('panel.actionFailed') || 'Action failed')
+            panel.notify('error', text('panel.actionFailed') || 'action failed')
           }
         } catch {
-          panel.notify('error', text('panel.actionFailed') || 'Action failed')
+          panel.notify('error', text('panel.actionFailed') || 'action failed')
         } finally {
           busyAction.value = ''
         }
@@ -133,11 +133,11 @@ globalThis.__AUTO_MAS_PLUGIN_MODULE__ = (function () {
           h(BasicInfoBlock, { panel }),
           h(
             ui.SectionCard,
-            { variant: 'plain', title: text('Manage.label') ?? 'Hosting' },
+            { variant: 'plain', title: text('manage.label') ?? 'Hosting' },
             {
               default: () => [
                 fieldFrame(
-                  label('Info', 'InstallPath'),
+                  label('info', 'install_path'),
                   h(antd.Input, {
                     value: installPath.value,
                     size: 'large',
@@ -152,11 +152,11 @@ globalThis.__AUTO_MAS_PLUGIN_MODULE__ = (function () {
                       size: 'large',
                       type: 'primary',
                       ghost: true,
-                      loading: busyAction.value === 'Manage.ConfigureClient',
+                      loading: busyAction.value === 'manage.configure_client',
                       disabled: disabled.value || !installPath.value,
-                      onClick: () => void run('Manage', 'ConfigureClient'),
+                      onClick: () => void run('manage', 'configure_client'),
                     },
-                    () => text('Manage.ConfigureClient.label') ?? 'Configure'
+                    () => text('manage.configure_client.label') ?? 'Configure'
                   ),
                   h(
                     antd.Button,
@@ -173,48 +173,48 @@ globalThis.__AUTO_MAS_PLUGIN_MODULE__ = (function () {
           ),
           h(
             ui.SectionCard,
-            { variant: 'plain', title: text('Target.label') ?? 'Task and workflow' },
+            { variant: 'plain', title: text('target.label') ?? 'task and workflow' },
             {
               default: () => {
                 const rows = [
                   fieldFrame(
-                    label('Info', 'TargetKind'),
+                    label('info', 'target_kind'),
                     h(antd.Segmented, {
                       value: targetKind.value,
                       disabled: disabled.value,
                       options: ['Task', 'Workflow'].map(kind => ({
                         value: kind,
                         label:
-                          text(`Info.TargetKind.options.${kind}`) ?? kind,
+                          text(`info.target_kind.options.${kind}`) ?? kind,
                       })),
-                      onChange: value => void save('Info', 'TargetKind', value),
+                      onChange: value => void save('info', 'target_kind', value),
                     })
                   ),
                 ]
                 if (targetKind.value === 'Task') {
                   rows.push(
-                    selectField('Info', 'Task', draft.Task, options.tasks, value => {
-                      draft.Task = value
+                    selectField('info', 'task', draft.task, options.tasks, value => {
+                      draft.task = value
                     }),
                     selectField(
-                      'Info',
-                      'Account',
-                      draft.Account,
+                      'info',
+                      'account',
+                      draft.account,
                       options.accounts,
                       value => {
-                        draft.Account = value
+                        draft.account = value
                       }
                     )
                   )
                 } else {
                   rows.push(
                     selectField(
-                      'Info',
-                      'Workflow',
-                      draft.Workflow,
+                      'info',
+                      'workflow',
+                      draft.workflow,
                       options.workflows,
                       value => {
-                        draft.Workflow = value
+                        draft.workflow = value
                       }
                     )
                   )

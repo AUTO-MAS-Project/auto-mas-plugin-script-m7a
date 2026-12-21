@@ -80,7 +80,7 @@ async def _remember(script: M7AConfig, message: str) -> None:
     """把结果写进托管的只读状态；写失败不影响动作结论。"""
 
     try:
-        script.Update.LastResult = message
+        script.updates.last_result = message
         await script.commit()
     except Exception as error:  # noqa: BLE001 - 只读展示字段失败不应改变动作结果
         logger.warning(f"三月七动作结果写入失败：{error}")
@@ -96,8 +96,8 @@ async def discover_install(script: M7AConfig) -> str:
         if not candidates:
             raise RuntimeError("没有找到已登记的三月七安装，请手动选择安装目录")
         root = candidates[0].path
-        script.Info.Path = root
-        script.Info.InstalledVersion = read_version(root)
+        script.info.path = root
+        script.info.installed_version = read_version(root)
         await script.commit()
         probe.invalidate(root)
         message = f"已找到三月七安装：{root}"
@@ -113,15 +113,15 @@ async def check_update(script: M7AConfig) -> str:
     """只查版本；不下载、不改安装目录。"""
 
     async def perform() -> str:
-        root = require_install(script.Info.Path)
+        root = require_install(script.info.path)
         result = await check_update_api(
             root,
-            source=script.Update.Source,
-            channel=script.Update.Channel,
-            cdk=script.Update.MirrorChyanCDK,
+            source=script.updates.source,
+            channel=script.updates.channel,
+            cdk=script.updates.mirror_chyan_cdk,
             proxy=Config.proxy,
         )
-        script.Info.InstalledVersion = read_version(root)
+        script.info.installed_version = read_version(root)
         return result.message
 
     return await _run_action(script, "check", perform)
@@ -132,11 +132,11 @@ async def apply_update(script: M7AConfig) -> str:
 
     async def perform() -> str:
         # 首次安装时目录里可能还没有 m7a.exe，只要求目录可建。
-        root = require_install_dir(script.Info.Path)
+        root = require_install_dir(script.info.path)
         download_dir = Path.cwd() / "data" / "m7a_update"
         with script_install.installation_access(root):
             outcome: UpdateOutcome = await _install(script, root, download_dir)
-        script.Info.InstalledVersion = read_version(root)
+        script.info.installed_version = read_version(root)
         probe.invalidate(root)
         if outcome.blocking:
             raise RuntimeError(
@@ -149,9 +149,9 @@ async def apply_update(script: M7AConfig) -> str:
 
 async def _install(script: M7AConfig, root: Path, download_dir: Path) -> UpdateOutcome:
     common = {
-        "source": script.Update.Source,
-        "channel": script.Update.Channel,
-        "cdk": script.Update.MirrorChyanCDK,
+        "source": script.updates.source,
+        "channel": script.updates.channel,
+        "cdk": script.updates.mirror_chyan_cdk,
         "proxy": Config.proxy,
         "download_dir": download_dir,
         "send_log": logger.info,
@@ -167,9 +167,9 @@ async def open_client(script: M7AConfig) -> str:
     async def perform() -> str:
         if sys.platform != "win32":
             raise RuntimeError("三月七只支持 Windows 桌面")
-        if not script.Info.Path:
+        if not script.info.path:
             raise RuntimeError("请先在「基本信息」里选择三月七安装目录并保存")
-        root = require_install(script.Info.Path)
+        root = require_install(script.info.path)
         executable = _client_executable(root)
         error = await asyncio.to_thread(_launch_with_manifest, executable, root)
         if error:

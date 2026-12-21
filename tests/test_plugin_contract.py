@@ -94,21 +94,21 @@ def test_i18n_key_sets_are_identical(locale: str) -> None:
     assert all(key.startswith("plugins.m7a_adapter.") for key in reference)
     # 声明式表单依赖这些标签键，缺失会退化成字段名。
     for key in (
-        "plugins.m7a_adapter.script.config.Info.Path.label",
-        "plugins.m7a_adapter.script.config.Action.Update.label",
-        "plugins.m7a_adapter.user.config.Info.Task.label",
+        "plugins.m7a_adapter.script.config.info.path.label",
+        "plugins.m7a_adapter.script.config.action.apply_update.label",
+        "plugins.m7a_adapter.user.config.info.task.label",
         # 虚拟字段也会渲染在表单里，缺标签会在非中文界面显示原始字段名。
-        "plugins.m7a_adapter.user.config.Info.InstallPath.label",
+        "plugins.m7a_adapter.user.config.info.install_path.label",
     ):
         assert key in reference
     # 分组标题走 plugins.<id>.config.<Group>.label（与字段键不同子树）。
     for key in (
-        "plugins.m7a_adapter.config.Info.label",
-        "plugins.m7a_adapter.config.Action.label",
-        "plugins.m7a_adapter.config.Run.label",
-        "plugins.m7a_adapter.config.Update.label",
-        "plugins.m7a_adapter.config.Data.label",
-        "plugins.m7a_adapter.config.Notify.label",
+        "plugins.m7a_adapter.config.info.label",
+        "plugins.m7a_adapter.config.action.label",
+        "plugins.m7a_adapter.config.run.label",
+        "plugins.m7a_adapter.config.updates.label",
+        "plugins.m7a_adapter.config.data.label",
+        "plugins.m7a_adapter.config.notify.label",
     ):
         assert key in reference
 
@@ -141,7 +141,7 @@ def test_host_i18n_parser_accepts_every_catalog(locale: str) -> None:
     """宿主把扁平键展开成消息树：任一分组标题与子键共享节点都会启动失败。
 
     直接用宿主自己的解析器验证，避免再出现
-    ``plugins.<id>.<scope>.config.Info`` 与 ``...config.Info.Name.label`` 冲突。
+    ``plugins.<id>.<scope>.config.info`` 与 ``...config.info.name.label`` 冲突。
     """
 
     from app.core.i18n import PluginResourceManager
@@ -154,9 +154,9 @@ def test_host_i18n_parser_accepts_every_catalog(locale: str) -> None:
     plugin = tree["plugins"]["m7a_adapter"]
     # 市场元数据与两层配置键都必须在树里；分组标题是 ``config.<Group>.label``。
     assert isinstance(plugin["name"], str)
-    assert isinstance(plugin["config"]["Info"]["label"], str)
-    assert isinstance(plugin["script"]["config"]["Info"]["Path"]["label"], str)
-    assert isinstance(plugin["user"]["config"]["Info"]["Task"]["label"], str)
+    assert isinstance(plugin["config"]["info"]["label"], str)
+    assert isinstance(plugin["script"]["config"]["info"]["path"]["label"], str)
+    assert isinstance(plugin["user"]["config"]["info"]["task"]["label"], str)
 
 
 def test_every_ui_group_has_a_title_key() -> None:
@@ -174,10 +174,10 @@ def test_every_ui_group_has_a_title_key() -> None:
     keys = set(
         json.loads((_package_dir() / "i18n/zh-CN.json").read_text(encoding="utf-8"))
     )
-    host_titles = {"Info"}  # 宿主公共词表已提供 core.edit.basicInfo
+    host_titles = {"info"}  # 宿主公共词表已提供 core.edit.basicInfo
     rendered = {
-        M7AConfig: {"Info", "Action", "Run", "Update"},
-        M7AUserConfig: {"Info", "Manage", "Notify"},
+        M7AConfig: {"info", "action", "run", "updates"},
+        M7AUserConfig: {"info", "manage", "notify"},
     }
     for entry, groups in rendered.items():
         for group in groups:

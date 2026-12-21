@@ -22,20 +22,20 @@ def _related_config():
 
 def test_script_defaults_match_thin_glue_contract() -> None:
     config = M7AConfig.model_validate({})
-    assert config.Info.Name
-    assert config.Info.Path is None
-    assert config.Info.InstalledVersion == ""
-    assert (config.Run.RunTimeLimit, config.Run.RunTimesLimit) == (60, 2)
-    assert config.Run.HardTimeLimit == 120
-    assert config.Update.AutoUpdateMode == "BeforeRun"
-    assert config.Update.Source == "GitHub"
-    assert config.Update.Channel == "stable"
-    assert config.Update.MirrorChyanCDK == ""
+    assert config.info.name
+    assert config.info.path is None
+    assert config.info.installed_version == ""
+    assert (config.run.run_time_limit, config.run.run_times_limit) == (60, 2)
+    assert config.run.hard_time_limit == 120
+    assert config.updates.auto_update_mode == "BeforeRun"
+    assert config.updates.source == "GitHub"
+    assert config.updates.channel == "stable"
+    assert config.updates.mirror_chyan_cdk == ""
     # 托管页只保留三个声明式动作；「配置三月七」移到账号页的托管入口。
-    assert set(config.Action.model_fields) == {
-        "Discover",
-        "CheckUpdate",
-        "Update",
+    assert set(config.action.model_fields) == {
+        "discover",
+        "check_update",
+        "apply_update",
     }
 
 
@@ -51,38 +51,38 @@ def test_script_does_not_expose_game_or_credential_fields() -> None:
 
 def test_user_defaults_bind_a_task_not_credentials() -> None:
     user = M7AUserConfig.model_validate({})
-    assert user.Info.TargetKind == "Task"
-    assert user.Info.Task == "main"
-    assert user.Info.Workflow == ""
-    assert user.Info.Account == ""
-    assert user.Info.InstallPath == ""
-    assert user.Info.Status is True
-    assert user.Info.RemainedDay == -1
+    assert user.info.target_kind == "Task"
+    assert user.info.task == "main"
+    assert user.info.workflow == ""
+    assert user.info.account == ""
+    assert user.info.install_path == ""
+    assert user.info.enabled is True
+    assert user.info.remained_day == -1
     for forbidden in ("Password", "PasswordHash", "Id"):
-        assert forbidden not in user.Info.model_fields
+        assert forbidden not in user.info.model_fields
 
 
 def test_user_ui_hides_fields_by_target_kind() -> None:
     task_user = M7AUserConfig.model_validate({})
-    visible = {hint["field"] for hint in task_user.ui.hints["Info"]}
-    assert {"Task", "Account"} <= visible
-    assert "Workflow" not in visible
+    visible = {hint["field"] for hint in task_user.ui.hints["info"]}
+    assert {"task", "account"} <= visible
+    assert "workflow" not in visible
 
     workflow_user = M7AUserConfig.model_validate(
-        {"Info": {"TargetKind": "Workflow", "Workflow": "每日"}}
+        {"info": {"target_kind": "Workflow", "workflow": "每日"}}
     )
-    visible = {hint["field"] for hint in workflow_user.ui.hints["Info"]}
-    assert "Workflow" in visible
+    visible = {hint["field"] for hint in workflow_user.ui.hints["info"]}
+    assert "workflow" in visible
     # 上游流程不支持 --account，因此隐藏账号选择。
-    assert "Task" not in visible
-    assert "Account" not in visible
+    assert "task" not in visible
+    assert "account" not in visible
 
 
 def test_user_tags_reflect_last_result_and_target() -> None:
     user = M7AUserConfig.model_validate(
-        {"Info": {"Name": "A", "Task": "routine"}, "Data": {"LastStatus": "异常"}}
+        {"info": {"name": "A", "task": "routine"}, "data": {"last_status": "异常"}}
     )
-    tags = user.compute_Info_Tags()
+    tags = user.compute_tags()
     assert isinstance(tags, list)
     texts = [item.text for item in tags]
     assert any("上次" in text for text in texts)
@@ -92,10 +92,10 @@ def test_user_tags_reflect_last_result_and_target() -> None:
 def test_target_payload_only_carries_selection() -> None:
     user = M7AUserConfig.model_validate(
         {
-            "Info": {
-                "TargetKind": "Workflow",
-                "Workflow": "每日",
-                "Account": "all",
+            "info": {
+                "target_kind": "Workflow",
+                "workflow": "每日",
+                "account": "all",
             }
         }
     )
@@ -117,22 +117,22 @@ def test_action_triggers_are_bound_on_the_entry_class() -> None:
     specs = M7AConfig._cfg_trigger_specs
     # 宿主基类会带原生配置动作（action.*）；这里只校验本插件的三个触发器。
     assert {
-        ("Action", "Discover"),
-        ("Action", "CheckUpdate"),
-        ("Action", "Update"),
+        ("action", "discover"),
+        ("action", "check_update"),
+        ("action", "apply_update"),
     } <= set(specs)
     assert all(hasattr(M7AConfig, handler) for handler in specs.values())
     config = M7AConfig.model_validate({})
     components = {
-        hint["field"]: hint["component"] for hint in config.ui.hints["Action"]
+        hint["field"]: hint["component"] for hint in config.ui.hints["action"]
     }
     assert components == {
-        "Discover": "button",
-        "CheckUpdate": "button",
-        "Update": "button",
+        "discover": "button",
+        "check_update": "button",
+        "apply_update": "button",
     }
     # 账号页的托管入口同样挂在账号条目上。
-    assert ("Manage", "ConfigureClient") in M7AUserConfig._cfg_trigger_specs
+    assert ("manage", "configure_client") in M7AUserConfig._cfg_trigger_specs
 
 
 def test_trigger_fields_never_retain_a_value() -> None:
@@ -141,13 +141,13 @@ def test_trigger_fields_never_retain_a_value() -> None:
     payload = M7AConfig.model_validate({}).model_dump(
         mode="json", context={"audience": "api"}
     )
-    assert "Action" in payload
-    assert set(payload["Action"]) == {
-        "Discover",
-        "CheckUpdate",
-        "Update",
+    assert "action" in payload
+    assert set(payload["action"]) == {
+        "discover",
+        "check_update",
+        "apply_update",
     }
-    assert all(value is None for value in payload["Action"].values())
+    assert all(value is None for value in payload["action"].values())
 
 
 def test_pages_are_declared_by_plugin_frontend_not_ui_blocks() -> None:

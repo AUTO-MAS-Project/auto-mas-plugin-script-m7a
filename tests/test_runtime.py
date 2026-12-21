@@ -60,11 +60,11 @@ async def _collections(monkeypatch, root: Path):
     monkeypatch.setattr(Config, "QueueConfig", queues)
     M7AConfig.related_config = {"PlanConfig": plans, "games": Config.GameConfig}
     M7AUserConfig.related_config = M7AConfig.related_config
-    sid = scripts.add(M7AConfig, payload={"Info": {"Name": "m7a", "Path": str(root)}})
+    sid = scripts.add(M7AConfig, payload={"info": {"name": "m7a", "path": str(root)}})
     await scripts.commit()
     user_id = scripts[sid].users.add(
         M7AUserConfig,
-        payload={"Info": {"Name": "甲", "Task": "routine", "Account": ""}},
+        payload={"info": {"name": "甲", "task": "routine", "account": ""}},
     )
     await scripts[sid].users.commit()
     return scripts, sid, user_id
@@ -141,7 +141,7 @@ class _FakeUserNode:
 
     def __init__(self, user_entry) -> None:
         self.info = SimpleNamespace(
-            user_id=str(user_entry.uid), name=user_entry.Info.Name, params={}
+            user_id=str(user_entry.uid), name=user_entry.info.name, params={}
         )
         self.uid = str(user_entry.uid)
         self.status = "等待"
@@ -204,12 +204,12 @@ async def test_user_install_path_follows_parent_script(
     scripts, sid, user_id = await _collections(monkeypatch, root)
     user = scripts[sid].users[user_id]
     # 账号页的安装路径是虚拟字段：始终跟随所属托管，不落盘。
-    assert user.Info.InstallPath == str(root)
+    assert user.info.install_path == str(root)
     other = tmp_path / "another"
     other.mkdir()
-    scripts[sid].Info.Path = other
+    scripts[sid].info.path = other
     await scripts[sid].commit()  # 激活态配置的字段写入先暂存，条目提交后才生效
-    assert scripts[sid].users[user_id].Info.InstallPath == str(other)
+    assert scripts[sid].users[user_id].info.install_path == str(other)
 
 
 @pytest.mark.asyncio
@@ -222,7 +222,7 @@ async def test_script_runtime_name_follows_managed_name(
     scripts, sid, _ = await _collections(monkeypatch, root)
     assert scripts[sid].info.name == "m7a"
 
-    scripts[sid].Info.Name = "三月七"
+    scripts[sid].info.name = "三月七"
     await scripts[sid].commit()
     assert scripts[sid].info.name == "三月七"
 
@@ -256,7 +256,7 @@ async def test_worker_retries_failed_run_then_succeeds(
     scripts, sid, user_id = await _collections(monkeypatch, root)
     expander, script_info, task_info = _expander(monkeypatch, scripts, sid, root)
     user_entry = scripts[sid].users[user_id]
-    user_entry.Data.LastStatus = ""
+    user_entry.data.last_status = ""
     node = _user_node(user_entry)
     worker = M7AWorker(expander, node, user_entry)
     worker.user_info = node
@@ -285,8 +285,8 @@ async def test_worker_retries_failed_run_then_succeeds(
     assert len(calls) == 2
     assert calls[0].task == "routine"
     assert node.status == "完成"
-    assert user_entry.Data.LastRunId == "run-2"
-    assert user_entry.Data.LastStatus == "完成"
+    assert user_entry.data.last_run_id == "run-2"
+    assert user_entry.data.last_status == "完成"
 
 
 @pytest.mark.asyncio
@@ -317,7 +317,7 @@ async def test_worker_does_not_retry_permanent_failures(
     await worker.main_logic()
     assert len(calls) == 1
     assert node.status == "异常"
-    assert "首次使用" in user_entry.Data.LastError
+    assert "首次使用" in user_entry.data.last_error
 
 
 @pytest.mark.asyncio
@@ -352,12 +352,12 @@ async def test_worker_workflow_target_has_no_account(
     root = _install_root(tmp_path)
     scripts, sid, user_id = await _collections(monkeypatch, root)
     user_entry = scripts[sid].users[user_id]
-    user_entry.Info.TargetKind = "Workflow"
-    user_entry.Info.Workflow = "每日"
-    user_entry.Info.Account = "all"
+    user_entry.info.target_kind = "Workflow"
+    user_entry.info.workflow = "每日"
+    user_entry.info.account = "all"
     await user_entry.commit()
-    assert user_entry.Info.TargetKind == "Workflow"
-    assert user_entry.Info.Workflow == "每日"
+    assert user_entry.info.target_kind == "Workflow"
+    assert user_entry.info.workflow == "每日"
     expander, script_info, task_info = _expander(monkeypatch, scripts, sid, root)
     node = _user_node(user_entry)
     worker = M7AWorker(expander, node, user_entry)
@@ -497,9 +497,9 @@ async def test_finish_result_persists_data_through_reload(
     await script_info.commit()
     stored = config_manager.get_collection("ScriptConfig")
     reloaded = stored[sid].users[user_id]
-    assert reloaded.Data.LastRunId == "run-9"
-    assert reloaded.Data.LastStatus == "完成"
-    assert reloaded.Data.LastFinishedAt
+    assert reloaded.data.last_run_id == "run-9"
+    assert reloaded.data.last_status == "完成"
+    assert reloaded.data.last_finished_at
 
 
 @pytest.mark.asyncio
@@ -533,9 +533,9 @@ async def test_stop_during_retry_backoff_is_recorded_cancelled(
     worker._sleep_or_stop = stop_now
     await worker.main_logic()
     assert node.status == "已取消"
-    assert user_entry.Data.LastStatus == "已取消"
+    assert user_entry.data.last_status == "已取消"
     # 已跑过上游：运行编号要写回，不能保留上一次运行的编号。
-    assert user_entry.Data.LastRunId == "run-stopped"
+    assert user_entry.data.last_run_id == "run-stopped"
     # 与 _finish_result 的取消路径一致：通知按「已取消」发出。
     send_result.assert_awaited_once()
     notified = send_result.await_args.kwargs["result"]
@@ -552,7 +552,7 @@ async def test_stop_before_first_attempt_does_not_send_result(
     scripts, sid, user_id = await _collections(monkeypatch, root)
     expander, script_info, task_info = _expander(monkeypatch, scripts, sid, root)
     user_entry = scripts[sid].users[user_id]
-    user_entry.Data.LastRunId = "run-previous"
+    user_entry.data.last_run_id = "run-previous"
     await user_entry.commit()  # 激活态配置先暂存；落盘后才算「遗留的运行编号」
     node = _user_node(user_entry)
     worker = M7AWorker(expander, node, user_entry)
@@ -571,7 +571,7 @@ async def test_stop_before_first_attempt_does_not_send_result(
 
     await worker.main_logic()
     assert node.status == "已取消"
-    assert user_entry.Data.LastRunId == "run-previous"
+    assert user_entry.data.last_run_id == "run-previous"
     send_result.assert_not_awaited()
 
 
@@ -630,9 +630,9 @@ async def test_host_cancellation_recovers_run_record_and_reraises(
         await worker.main_logic()
 
     assert node.status == "已取消"
-    assert user_entry.Data.LastStatus == "已取消"
+    assert user_entry.data.last_status == "已取消"
     # 已经开始过尝试：编号要写回、通知要发出，不能悄悄用上一次运行的数据。
-    assert user_entry.Data.LastRunId == "run-cancelled"
+    assert user_entry.data.last_run_id == "run-cancelled"
     send_result.assert_awaited_once()
     notified = send_result.await_args.kwargs["result"]
     assert notified.stopped is True and notified.success is False
@@ -662,8 +662,8 @@ async def test_cancellation_with_upstream_still_running_is_unconfirmed(
         await worker.main_logic()
 
     assert node.status == "异常"
-    assert user_entry.Data.LastStatus == "异常"
-    assert "仍在运行" in user_entry.Data.LastError
+    assert user_entry.data.last_status == "异常"
+    assert "仍在运行" in user_entry.data.last_error
     notified = send_result.await_args.kwargs["result"]
     assert notified.stop_unconfirmed is True
 
@@ -702,9 +702,9 @@ async def test_cancellation_of_rotation_uses_parent_not_latest_child(
         await worker.main_logic()
 
     assert node.status == "已取消"
-    assert user_entry.Data.LastStatus == "已取消"
+    assert user_entry.data.last_status == "已取消"
     # 只能写父任务编号：子账号的 success 与编号都不属于本次整轮。
-    assert user_entry.Data.LastRunId == "run-parent"
+    assert user_entry.data.last_run_id == "run-parent"
     notified = send_result.await_args.kwargs["result"]
     assert notified.success is False and notified.stopped is True
 
@@ -718,7 +718,7 @@ async def test_cancellation_without_launch_id_never_borrows_lock_holder(
     root = _install_root(tmp_path)
     scripts, sid, user_id = await _collections(monkeypatch, root)
     worker, user_entry, node, _ = _worker(monkeypatch, scripts, sid, root, user_id)
-    user_entry.Data.LastRunId = "run-previous"
+    user_entry.data.last_run_id = "run-previous"
     await user_entry.commit()
 
     async def cancelled_run(root_path, target, **kwargs):
@@ -737,9 +737,9 @@ async def test_cancellation_without_launch_id_never_borrows_lock_holder(
         await worker.main_logic()
 
     assert node.status == "已取消"
-    assert user_entry.Data.LastStatus == "已取消"
+    assert user_entry.data.last_status == "已取消"
     # 不借用持锁者的编号：保留上一次运行编号。
-    assert user_entry.Data.LastRunId == "run-previous"
+    assert user_entry.data.last_run_id == "run-previous"
     notified = send_result.await_args.kwargs["result"]
     assert notified.success is False and notified.stopped is True
 
@@ -770,7 +770,7 @@ async def test_cancellation_without_launch_id_and_foreign_run_is_unconfirmed(
         await worker.main_logic()
 
     assert node.status == "异常"
-    assert user_entry.Data.LastStatus == "异常"
+    assert user_entry.data.last_status == "异常"
     notified = send_result.await_args.kwargs["result"]
     assert notified.stop_unconfirmed is True
     # 认不出归属：通知里出现「无法确认本轮是否已停止」，但不含 B 的编号，
@@ -779,7 +779,7 @@ async def test_cancellation_without_launch_id_and_foreign_run_is_unconfirmed(
     assert "run-B" not in notified.message
     assert "请打开三月七确认并停止该任务" not in notified.message
     assert notified.run_id == ""
-    assert user_entry.Data.LastRunId == ""
+    assert user_entry.data.last_run_id == ""
 
 
 @pytest.mark.asyncio
@@ -817,9 +817,9 @@ async def test_cancellation_settles_with_captured_run_not_new_lock_holder(
         await worker.main_logic()
 
     assert node.status == "已取消"
-    assert user_entry.Data.LastStatus == "已取消"
+    assert user_entry.data.last_status == "已取消"
     # 结算用 A 的记录：编号是 A，通知不是 B 的成功。
-    assert user_entry.Data.LastRunId == "run-A"
+    assert user_entry.data.last_run_id == "run-A"
     notified = send_result.await_args.kwargs["result"]
     assert notified.success is False and notified.stopped is True
 
@@ -851,7 +851,7 @@ async def test_cancellation_never_borrows_unrelated_success_record(
         await worker.main_logic()
 
     assert node.status == "已取消"
-    assert user_entry.Data.LastRunId == ""
+    assert user_entry.data.last_run_id == ""
     notified = send_result.await_args.kwargs["result"]
     assert notified.success is False and notified.stopped is True
 
@@ -933,7 +933,7 @@ async def test_cancellation_with_failing_settlement_reports_user_stop(
     # 取消原样上抛交给宿主收尾；结算失败只记日志，不改变上抛的异常类型。
     with pytest.raises(asyncio.CancelledError):
         await worker.main_logic()
-    assert user_entry.Data.LastStatus == "已取消"
+    assert user_entry.data.last_status == "已取消"
 
 
 def test_record_for_run_matches_by_id_only():
@@ -957,7 +957,7 @@ async def test_cancellation_does_not_borrow_older_record(
     root = _install_root(tmp_path)
     scripts, sid, user_id = await _collections(monkeypatch, root)
     worker, user_entry, node, _ = _worker(monkeypatch, scripts, sid, root, user_id)
-    user_entry.Data.LastRunId = "run-previous"
+    user_entry.data.last_run_id = "run-previous"
     await user_entry.commit()  # 激活态配置先暂存；落盘后才算「上一次运行」
 
     async def stale_status(root_path):
@@ -974,9 +974,9 @@ async def test_cancellation_does_not_borrow_older_record(
         await worker.main_logic()
 
     assert node.status == "已取消"
-    assert user_entry.Data.LastStatus == "已取消"
+    assert user_entry.data.last_status == "已取消"
     # 本次编号来自停止时的锁持有者；旧运行的 success 不得被借用。
-    assert user_entry.Data.LastRunId == "run-current"
+    assert user_entry.data.last_run_id == "run-current"
     notified = send_result.await_args.kwargs["result"]
     assert notified.success is False and notified.stopped is True
 
@@ -1005,7 +1005,7 @@ async def test_cancellation_probe_failure_falls_back_to_stopped(
         await worker.main_logic()
 
     assert node.status == "已取消"
-    assert user_entry.Data.LastStatus == "已取消"
+    assert user_entry.data.last_status == "已取消"
     notified = send_result.await_args.kwargs["result"]
     assert notified.success is False and notified.stopped is True
 
@@ -1070,7 +1070,7 @@ async def test_cancellation_tolerates_non_numeric_exit_code(
 
     # 取消前上游已报告失败：如实记异常，不能写成功或「已取消」。
     assert node.status == "异常"
-    assert "账号失效" in user_entry.Data.LastError
+    assert "账号失效" in user_entry.data.last_error
 
 
 @pytest.mark.asyncio
@@ -1097,7 +1097,7 @@ async def test_cancellation_recovers_upstream_success(
         await worker.main_logic()
 
     assert node.status == "完成"
-    assert user_entry.Data.LastStatus == "完成"
+    assert user_entry.data.last_status == "完成"
     notified = send_result.await_args.kwargs["result"]
     assert notified.success is True
 
@@ -1126,7 +1126,7 @@ async def test_cancellation_reports_failure_reported_before_stop(
         await worker.main_logic()
 
     assert node.status == "异常"
-    assert "账号登录失效" in user_entry.Data.LastError
+    assert "账号登录失效" in user_entry.data.last_error
 
 
 @pytest.mark.asyncio
@@ -1156,9 +1156,9 @@ async def test_cancellation_interrupting_backoff_records_cancelled(
         await worker.main_logic()
 
     assert node.status == "已取消"
-    assert user_entry.Data.LastStatus == "已取消"
+    assert user_entry.data.last_status == "已取消"
     # 界面仍指向唯一跑过的那次尝试。
-    assert user_entry.Data.LastRunId == "run-first"
+    assert user_entry.data.last_run_id == "run-first"
     notified = send_result.await_args.kwargs["result"]
     assert notified.stopped is True and notified.success is False
 
@@ -1202,7 +1202,7 @@ async def test_cancellation_on_retry_recovers_current_attempt(
     assert calls["n"] == 2
     assert node.status == "已取消"
     # 界面必须指向第二次尝试的运行编号，而不是第一次。
-    assert user_entry.Data.LastRunId == "run-cancelled"
+    assert user_entry.data.last_run_id == "run-cancelled"
 
 
 @pytest.mark.asyncio
@@ -1253,7 +1253,7 @@ async def test_cancellation_after_timed_out_attempt_uses_latest_id(
         await worker.main_logic()
 
     assert calls["n"] == 2
-    assert user_entry.Data.LastRunId == "run-current"
+    assert user_entry.data.last_run_id == "run-current"
 
 
 @pytest.mark.asyncio
@@ -1294,7 +1294,7 @@ async def test_cancellation_without_record_keeps_previous_attempt_message(
 
     assert node.status == "已取消"
     # 本次编号来自停前观察；消息仍说明停止前发生过什么。
-    assert user_entry.Data.LastRunId == "run-cancelled"
+    assert user_entry.data.last_run_id == "run-cancelled"
     notified = send_result.await_args.kwargs["result"]
     assert notified.stopped is True
     assert notified.message == "网络超时"
@@ -1412,7 +1412,7 @@ async def test_cancellation_after_successful_attempt_keeps_success(
         await worker.main_logic()
 
     assert node.status == "完成"
-    assert user_entry.Data.LastStatus == "完成"
+    assert user_entry.data.last_status == "完成"
     send_result.assert_awaited_once()
     assert send_result.await_args.kwargs["result"].success is True
 
@@ -1528,7 +1528,7 @@ async def test_auto_update_non_blocking_failure_keeps_running(
         expander_module, "Config", SimpleNamespace(proxy=None), raising=False
     )
     await expander._auto_update_if_needed(root)
-    assert expander.script_config.Info.InstalledVersion == "2026.12.10"
+    assert expander.script_config.info.installed_version == "2026.12.10"
 
 
 @pytest.mark.asyncio

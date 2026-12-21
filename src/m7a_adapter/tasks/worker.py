@@ -72,10 +72,10 @@ class M7AWorker(AutoProxyWorker):
     def target(self) -> RunTarget:
         config = self.account()
         return RunTarget(
-            kind=config.Info.TargetKind,
-            task=config.Info.Task,
-            workflow=config.Info.Workflow,
-            account=config.Info.Account,
+            kind=config.info.target_kind,
+            task=config.info.task,
+            workflow=config.info.workflow,
+            account=config.info.account,
         )
 
     def _stopped(self) -> bool:
@@ -86,14 +86,14 @@ class M7AWorker(AutoProxyWorker):
     async def main_logic(self) -> None:
         config = self.account()
         target = self.target()
-        root = Path(self.expander.script_config.Info.Path)
-        run_config = self.expander.script_config.Run
-        attempts = max(1, int(run_config.RunTimesLimit))
-        attempt_timeout = float(run_config.RunTimeLimit) * 60
-        hard_deadline = time.monotonic() + float(run_config.HardTimeLimit) * 60
+        root = Path(self.expander.script_config.info.path)
+        run_config = self.expander.script_config.run
+        attempts = max(1, int(run_config.run_times_limit))
+        attempt_timeout = float(run_config.run_time_limit) * 60
+        hard_deadline = time.monotonic() + float(run_config.hard_time_limit) * 60
         label = target.describe()
 
-        await self._push(f"账号「{config.Info.Name}」开始运行三月七{label}")
+        await self._push(f"账号「{config.info.name}」开始运行三月七{label}")
         last: RunResult | None = None
         # 本次尝试的根运行编号：发停止指令时查到的锁持有者编号会填进来。
         # --status 的 recent_runs 摘要不带 parent_run_id，事后无法区分轮流子账号
@@ -264,7 +264,7 @@ class M7AWorker(AutoProxyWorker):
         只按用户停止收尾，绝不借用当前持锁者的结果。
         """
 
-        root = Path(self.expander.script_config.Info.Path)
+        root = Path(self.expander.script_config.info.path)
         if not known_run_id:
             # 无法确认本次运行的编号：不借用任何记录，但至少要看看是否还有
             # 任务在跑——有的话不能报「已取消」，那会掩盖仍在操作的进程。
@@ -411,12 +411,12 @@ class M7AWorker(AutoProxyWorker):
         if last is not None and last.run_id:
             # 已经跑过一次上游时同步写回运行编号，别让界面继续显示上一次的编号；
             # 没拿到编号（记录缺失）时保留原值，不写空串。
-            config.Data.LastRunId = last.run_id
-        config.Data.LastStatus = status
-        config.Data.LastError = detail[:500]
-        config.Data.LastFinishedAt = now_iso()
+            config.data.last_run_id = last.run_id
+        config.data.last_status = status
+        config.data.last_error = detail[:500]
+        config.data.last_finished_at = now_iso()
         await config.commit()
-        await self._push(f"账号「{config.Info.Name}」{label}{detail or '已停止'}")
+        await self._push(f"账号「{config.info.name}」{label}{detail or '已停止'}")
         await self.expander.record_user_state(
             self.user_info, status=status, reason=node_reason
         )
@@ -425,7 +425,8 @@ class M7AWorker(AutoProxyWorker):
             # 但保留最后一次尝试的消息便于排查。
             await send_result(
                 user_config=config,
-                account_name=config.Info.Name,
+                task_info=self.task_info,
+                account_name=config.info.name,
                 target=label,
                 result=replace(
                     last,
@@ -438,35 +439,36 @@ class M7AWorker(AutoProxyWorker):
 
     async def _finish_result(self, result: RunResult, label: str) -> None:
         config = self.account()
-        config.Data.LastRunId = result.run_id
-        config.Data.LastStatus = (
+        config.data.last_run_id = result.run_id
+        config.data.last_status = (
             "完成" if result.success else "已取消" if result.stopped else "异常"
         )
-        config.Data.LastError = (
+        config.data.last_error = (
             "" if result.success else (result.error or result.message)[:500]
         )
-        config.Data.LastFinishedAt = now_iso()
+        config.data.last_finished_at = now_iso()
         await config.commit()
 
         if result.success:
-            await self._push(f"账号「{config.Info.Name}」{label}执行完成")
+            await self._push(f"账号「{config.info.name}」{label}执行完成")
             await self.expander.record_user_state(
                 self.user_info, status="完成", reason="执行完成"
             )
         elif result.stopped:
-            await self._push(f"账号「{config.Info.Name}」{label}已停止")
+            await self._push(f"账号「{config.info.name}」{label}已停止")
             await self.expander.record_user_state(
                 self.user_info, status="已取消", reason="用户停止"
             )
         else:
             reason = (result.error or result.message or "执行失败").strip()
-            await self._push(f"账号「{config.Info.Name}」{label}执行失败：{reason}")
+            await self._push(f"账号「{config.info.name}」{label}执行失败：{reason}")
             await self.expander.record_user_state(
                 self.user_info, status="异常", reason=reason
             )
         await send_result(
             user_config=config,
-            account_name=config.Info.Name,
+            task_info=self.task_info,
+            account_name=config.info.name,
             target=label,
             result=result,
         )
@@ -552,7 +554,8 @@ class M7AWorker(AutoProxyWorker):
                 status=status,
                 message=self._window[-1] if self._window else state,
                 logs="\n".join(self._window),
-            )
+            ),
+            replay=self.expander.script_config.run.failure_replay_enabled,
         )
 
     async def _sleep_or_stop(self, seconds: float) -> bool:
