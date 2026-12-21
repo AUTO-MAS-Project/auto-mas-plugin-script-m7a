@@ -17,7 +17,6 @@ from typing import TypeVar
 
 from auto_mas_core import PluginError
 from auto_mas_core.host.core import Config
-from auto_mas_core.host.services import script_install
 from auto_mas_core.host.utils import get_logger
 
 from m7a_adapter.cli import probe
@@ -36,6 +35,7 @@ from m7a_adapter.installation import (
 from m7a_adapter.installation import (
     check_update as check_update_api,
 )
+from m7a_adapter.installation.access import installation_access
 
 logger = get_logger("三月七动作")
 
@@ -134,7 +134,7 @@ async def apply_update(script: M7AConfig) -> str:
         # 首次安装时目录里可能还没有 m7a.exe，只要求目录可建。
         root = require_install_dir(script.info.path)
         download_dir = Path.cwd() / "data" / "m7a_update"
-        with script_install.installation_access(root):
+        with installation_access(root):
             outcome: UpdateOutcome = await _install(script, root, download_dir)
         script.info.installed_version = read_version(root)
         probe.invalidate(root)
