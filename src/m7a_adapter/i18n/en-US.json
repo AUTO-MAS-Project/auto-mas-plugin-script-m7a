@@ -70,5 +70,17 @@
   "plugins.m7a_adapter.panel.pickFolder": "Choose folder",
   "plugins.m7a_adapter.panel.editHostingSettings": "Edit managed script settings",
   "plugins.m7a_adapter.panel.saveFailed": "Save failed",
-  "plugins.m7a_adapter.panel.actionFailed": "Action failed"
+  "plugins.m7a_adapter.panel.actionFailed": "Action failed",
+  "plugins.m7a_adapter.script.config.info.installed_version.tip": "March7th version read from the selected installation folder.",
+  "plugins.m7a_adapter.script.config.updates.channel.tip": "Choose which March7th release channel to check for updates.",
+  "plugins.m7a_adapter.script.config.updates.last_result.tip": "Result of the most recent update check or installation.",
+  "plugins.m7a_adapter.script.config.run.failure_replay_enabled.tip": "Save an OBS replay if the task fails.",
+  "plugins.m7a_adapter.user.config.info.target_kind.tip": "Choose a built-in task or a workflow saved in the March7th workflow editor.",
+  "plugins.m7a_adapter.user.config.info.remained_day.tip": "Remaining days; -1 means unlimited.",
+  "plugins.m7a_adapter.user.config.info.notes.tip": "Notes for this account.",
+  "plugins.m7a_adapter.user.config.data.last_run_id.tip": "ID of the most recent upstream run.",
+  "plugins.m7a_adapter.user.config.data.last_status.tip": "Result of the most recent upstream run.",
+  "plugins.m7a_adapter.user.config.data.last_error.tip": "Reason for the most recent upstream failure.",
+  "plugins.m7a_adapter.user.config.data.last_finished_at.tip": "Local time when the most recent upstream run finished.",
+  "plugins.m7a_adapter.user.config.notify.if_send_statistic.tip": "Include run statistics in notifications."
 }
