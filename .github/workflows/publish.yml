@@ -59,7 +59,7 @@ jobs:
       expected_wheels: 1
       report_per_host: true
       host_sha: ${{ matrix.host.sha }}
-      enforcement: enforce-new
+      enforcement: enforce-strict
       # 演练与发布都严格检查发行包，宿主版本由插件依赖决定。
       release_mode: true
 

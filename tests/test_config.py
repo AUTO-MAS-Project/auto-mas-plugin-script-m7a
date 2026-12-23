@@ -89,6 +89,42 @@ def test_user_tags_reflect_last_result_and_target() -> None:
     assert any("任务" in text for text in texts)
 
 
+@pytest.mark.parametrize(
+    ("remained_day", "expected_text", "expected_color"),
+    [
+        (-1, "剩余天数：无期限", "default"),
+        (0, "剩余天数：0天", "red"),
+        (3, "剩余天数：3天", "orange"),
+        (7, "剩余天数：7天", "yellow"),
+        (30, "剩余天数：30天", "blue"),
+        (31, "剩余天数：31天", "green"),
+    ],
+)
+def test_user_tags_show_remained_day(
+    remained_day: int, expected_text: str, expected_color: str
+) -> None:
+    user = M7AUserConfig.model_validate({"info": {"remained_day": remained_day}})
+    tags = [tag for tag in user.compute_tags() if tag.text.startswith("剩余天数")]
+    assert len(tags) == 1
+    assert tags[0].text == expected_text
+    assert tags[0].color == expected_color
+
+
+def test_user_tags_show_notes_and_truncate_long_text() -> None:
+    short = M7AUserConfig.model_validate({"info": {"notes": "月卡账号"}})
+    short_tags = [tag for tag in short.compute_tags() if tag.text.startswith("备注")]
+    assert [(tag.text, tag.color) for tag in short_tags] == [
+        ("备注：月卡账号", "default")
+    ]
+
+    long_notes = "很长的备注" * 10
+    long = M7AUserConfig.model_validate({"info": {"notes": long_notes}})
+    long_tags = [tag for tag in long.compute_tags() if tag.text.startswith("备注")]
+    assert len(long_tags) == 1
+    assert long_tags[0].text == f"备注：{long_notes[:20]}..."
+    assert long_tags[0].color == "default"
+
+
 def test_target_payload_only_carries_selection() -> None:
     user = M7AUserConfig.model_validate(
         {
