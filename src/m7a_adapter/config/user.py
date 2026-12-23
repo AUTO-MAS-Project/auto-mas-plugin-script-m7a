@@ -44,9 +44,7 @@ def _remained_day_tag(remained_day: int) -> TagItem:
         color = "blue"
     else:
         color = "green"
-    text = (
-        f"剩余天数：{remained_day}天" if remained_day >= 0 else "剩余天数：无期限"
-    )
+    text = f"剩余天数：{remained_day}天" if remained_day >= 0 else "剩余天数：无期限"
     return _tag(text, color)
 
 
