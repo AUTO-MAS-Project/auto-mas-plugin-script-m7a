@@ -1,4 +1,4 @@
-"""用已发布 dev6 SDK 验证桌面分身，以及插件启动和安装边界。"""
+"""用已发布 dev6 SDK 验证非主桌面准入，以及插件启动和安装边界。"""
 
 from __future__ import annotations
 
@@ -19,16 +19,14 @@ from m7a_adapter.config.user import M7AUserConfig
 from m7a_adapter.tasks import expander as l3
 
 
-@pytest.mark.parametrize("kind", ["main", "child_session"])
+@pytest.mark.parametrize("ref", ["main", "child_session", "local_user:test-channel"])
 @pytest.mark.asyncio
-async def test_declaration_uses_native_cli_not_game_binding(
-    tmp_path, monkeypatch, kind
-):
+async def test_declaration_uses_native_cli_not_game_binding(tmp_path, monkeypatch, ref):
     monkeypatch.setattr("m7a_adapter.plugin.sys.platform", "win32")
     config = M7AConfig()
     config.info.path = tmp_path
-    context = ExecutionSessionCheckContext(ExecutionSessionSpec(kind=kind))
-    expected = None if kind == "main" else "unsupported_config"
+    context = ExecutionSessionCheckContext(ExecutionSessionSpec.resolve(ref))
+    expected = None if ref == "main" else "unsupported_config"
     assert await PLUGIN.decl.execution_session_reason(config, context) == expected
     (tmp_path / "m7a.exe").touch()
     assert await PLUGIN.decl.execution_session_reason(config, context) is None
@@ -276,15 +274,34 @@ def test_native_window_check_rejects_other_session_image_and_hidden_windows(
     assert _has_game_window(game)
 
 
+@pytest.mark.parametrize("ref", ["child_session", "local_user:test-channel"])
+@pytest.mark.parametrize(
+    "task,elevation,allowed",
+    [
+        ("screen_test", "admin", True),
+        ("character_export", "admin", True),
+        ("screen_test", "user", False),
+        ("screen_test", "uac", False),
+        ("screen_test", "task", False),
+        ("screen_test", "", False),
+    ],
+)
 @pytest.mark.asyncio
 async def test_worker_launches_audited_target_in_place_only_after_fresh_checks(
-    tmp_path, monkeypatch
+    tmp_path, monkeypatch, ref, task, elevation, allowed
 ):
     from m7a_adapter.cli import runner
     from m7a_adapter.cli.process import RawProcessResult
 
     cli = tmp_path / "m7a.exe"
     cli.touch()
+    # 走公开 SDK 的真实声明入口。能选择通道只代表候选，实际权限在目标端复核。
+    cfg = M7AConfig()
+    cfg.info.path = tmp_path
+    ctx = ExecutionSessionCheckContext(ExecutionSessionSpec.resolve(ref))
+    with monkeypatch.context() as admission:
+        admission.setattr("m7a_adapter.plugin.sys.platform", "win32")
+        assert await PLUGIN.decl.execution_session_reason(cfg, ctx) is None
     game = tmp_path / "game.exe"
     game.touch()
     monkeypatch.setattr(runner, "is_worker", lambda: True)
@@ -292,7 +309,7 @@ async def test_worker_launches_audited_target_in_place_only_after_fresh_checks(
         "m7a_adapter.cli.session._has_game_window", lambda exe: exe.samefile(game)
     )
     snap = UpstreamStatus(
-        elevation="admin",
+        elevation=elevation,
         raw={
             "control_backend": "local",
             "version": "v2026.12.20",
@@ -305,14 +322,20 @@ async def test_worker_launches_audited_target_in_place_only_after_fresh_checks(
         return_value=RawProcessResult(0, '{"run_id":"example","status":"success"}', "")
     )
     monkeypatch.setattr(runner, "run_raw", raw)
-    target = runner.RunTarget(task="screen_test")
+    target = runner.RunTarget(task=task)
     result = await runner.run_target(tmp_path, target, timeout_seconds=1)
+    status.assert_awaited_once_with(tmp_path)
+    if not allowed:
+        assert not result.success and result.returncode == runner.EXIT_USAGE
+        assert "不会提权" in result.message
+        raw.assert_not_awaited()
+        return
+    raw.assert_awaited_once()
     assert result.success and result.run_id == "example"
     assert (
         raw.await_args.args == (cli, target.cli_args())
         and raw.await_args.kwargs["cwd"] == tmp_path
     )
-    status.assert_awaited_once_with(tmp_path)
 
 
 @pytest.mark.skipif(

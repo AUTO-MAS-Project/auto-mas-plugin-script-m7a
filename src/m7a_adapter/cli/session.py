@@ -42,7 +42,7 @@ def target_reason(snapshot: UpstreamStatus) -> str | None:
     if snapshot.elevation != "admin":
         return "目标会话无法直接运行三月七；不会提权、切换用户或转到主桌面"
     if snapshot.raw.get("version") != "v2026.12.20":
-        return "此三月七版本未经桌面分身任务边界验证，请使用主桌面"
+        return "此三月七版本未经非主桌面任务边界验证，请使用主桌面"
     if snapshot.raw.get("control_backend") != "local":
         return "目标会话仅支持三月七本机 Windows 控制后端，请检查目标账户配置与上游版本"
     game = snapshot.raw.get("game_path")

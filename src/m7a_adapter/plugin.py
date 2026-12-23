@@ -30,7 +30,7 @@ def execution_session_check(
 ) -> Literal["unsupported_config"] | Callable[[], Literal["unsupported_config"] | None]:
     if (
         sys.platform != "win32"
-        or context.session.kind != "child_session"
+        or context.session.kind not in {"child_session", "local_user"}
         or not isinstance(config, M7AConfig)
         or config.info.path is None
         or not config.info.path.is_absolute()

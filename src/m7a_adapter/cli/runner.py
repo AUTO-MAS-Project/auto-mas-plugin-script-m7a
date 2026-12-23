@@ -80,10 +80,10 @@ class RunTarget:
             "character_export",
         }:
             return (
-                "桌面分身当前仅支持三月七的画面测试或角色导出；其他任务及流程请用主桌面"
+                "非主桌面当前仅支持三月七的画面测试或角色导出；其他任务及流程请用主桌面"
             )
         if self.account.strip():
-            return "桌面分身只使用目标窗口当前的游戏账号，不代切或轮换账号"
+            return "非主桌面只使用目标窗口当前的游戏账号，不代切或轮换账号"
         return None
 
     def describe(self) -> str:
