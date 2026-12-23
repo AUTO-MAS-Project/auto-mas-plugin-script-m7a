@@ -2,6 +2,10 @@
 
 本文件遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [Unreleased]
+
+- 三月七的 GitHub 发布信息查询支持可选的 Windows 专用凭据，默认匿名；限流时提示可用的重试时间。
+
 ## [0.1.0]
 
 - 适配宿主 SDK 5.10.0b2.dev6，统一配置字段，支持按托管开启 OBS 失败回放。
