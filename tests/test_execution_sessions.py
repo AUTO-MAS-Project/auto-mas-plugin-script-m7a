@@ -183,46 +183,72 @@ async def test_host_hook_releases_on_cancellation_before_remote_dispatch(
     [
         ("main", "", ""),
         ("daily", "", ""),
-        ("app_update", "", ""),
-        ("game_update", "", ""),
-        ("--force", "", ""),
         ("screen_test", "组合流程", ""),
         ("screen_test", "", "all"),
         ("character_export", "", "另外一个账号"),
     ],
 )
-async def test_worker_rejects_unsafe_actions_before_probe_or_launch(
+async def test_worker_allows_regular_tasks_workflows_and_accounts_after_checks(
     tmp_path, monkeypatch, task, workflow, account
 ):
     from m7a_adapter.cli import runner
+    from m7a_adapter.cli.process import RawProcessResult
 
-    (tmp_path / "m7a.exe").touch()
+    cli = tmp_path / "m7a.exe"
+    cli.touch()
+    game = tmp_path / "game.exe"
+    game.touch()
     monkeypatch.setattr(runner, "is_worker", lambda: True)
-    unexpected = AsyncMock(side_effect=AssertionError("must not execute any command"))
-    monkeypatch.setattr(runner.probe, "status_fresh", unexpected)
-    monkeypatch.setattr(runner, "run_raw", unexpected)
+    monkeypatch.setattr(
+        "m7a_adapter.cli.session._has_game_window", lambda exe: exe.samefile(game)
+    )
+    snap = UpstreamStatus(
+        elevation="admin",
+        raw={
+            "control_backend": "local",
+            "version": "v2026.12.23",
+            "game_path": str(game),
+        },
+    )
+    status = AsyncMock(return_value=snap)
+    monkeypatch.setattr(runner.probe, "status_fresh", status)
+    raw = AsyncMock(
+        return_value=RawProcessResult(0, '{"run_id":"example","status":"success"}', "")
+    )
+    monkeypatch.setattr(runner, "run_raw", raw)
     target = runner.RunTarget(
         "Workflow" if workflow else "Task", task, workflow, account
     )
     result = await runner.run_target(tmp_path, target, timeout_seconds=1)
-    assert not result.success and result.returncode == runner.EXIT_USAGE
-    unexpected.assert_not_awaited()
+    status.assert_awaited_once_with(tmp_path)
+    raw.assert_awaited_once()
+    assert result.success and result.run_id == "example"
+    assert (
+        raw.await_args.args == (cli, target.cli_args())
+        and raw.await_args.kwargs["cwd"] == tmp_path
+    )
 
 
-@pytest.mark.parametrize("task", ["screen_test", "character_export"])
-def test_only_audited_tasks_with_current_account_are_allowed(task):
-    from m7a_adapter.cli.runner import RunTarget
-
-    assert RunTarget(task=task).worker_reason() is None
-
-
-def test_unknown_upstream_version_is_not_assumed_safe():
+def test_unknown_upstream_version_warns_without_blocking(monkeypatch, tmp_path):
     from m7a_adapter.cli.session import target_reason
 
-    assert "版本" in target_reason(
-        UpstreamStatus(
-            elevation="admin", raw={"control_backend": "local", "version": "v2099.1.1"}
+    game = tmp_path / "game.exe"
+    game.touch()
+    monkeypatch.setattr(
+        "m7a_adapter.cli.session._has_game_window", lambda exe: exe == game
+    )
+    assert (
+        target_reason(
+            UpstreamStatus(
+                elevation="admin",
+                raw={
+                    "control_backend": "local",
+                    "version": "v2099.1.1",
+                    "game_path": str(game),
+                },
+            )
         )
+        is None
     )
 
 
