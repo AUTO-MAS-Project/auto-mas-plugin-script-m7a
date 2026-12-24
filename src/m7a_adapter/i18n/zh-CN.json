@@ -70,5 +70,17 @@
   "plugins.m7a_adapter.panel.pickFolder": "选择目录",
   "plugins.m7a_adapter.panel.editHostingSettings": "编辑托管设置",
   "plugins.m7a_adapter.panel.saveFailed": "保存失败",
-  "plugins.m7a_adapter.panel.actionFailed": "执行失败"
+  "plugins.m7a_adapter.panel.actionFailed": "执行失败",
+  "plugins.m7a_adapter.script.config.info.installed_version.tip": "从所选安装目录读取的三月七版本。",
+  "plugins.m7a_adapter.script.config.updates.channel.tip": "选择要检查更新的三月七发布渠道。",
+  "plugins.m7a_adapter.script.config.updates.last_result.tip": "最近一次检查或安装更新的结果。",
+  "plugins.m7a_adapter.script.config.run.failure_replay_enabled.tip": "任务失败时保存 OBS 回放。",
+  "plugins.m7a_adapter.user.config.info.target_kind.tip": "选择上游内置任务，或三月七「流程编排」中保存的流程。",
+  "plugins.m7a_adapter.user.config.info.remained_day.tip": "剩余天数；-1 表示不限制。",
+  "plugins.m7a_adapter.user.config.info.notes.tip": "此账号的备注。",
+  "plugins.m7a_adapter.user.config.data.last_run_id.tip": "最近一次上游运行的编号。",
+  "plugins.m7a_adapter.user.config.data.last_status.tip": "最近一次上游运行的结果。",
+  "plugins.m7a_adapter.user.config.data.last_error.tip": "最近一次上游运行失败的原因。",
+  "plugins.m7a_adapter.user.config.data.last_finished_at.tip": "最近一次上游运行的结束时间（本地时间）。",
+  "plugins.m7a_adapter.user.config.notify.if_send_statistic.tip": "在通知中发送运行统计。"
 }
