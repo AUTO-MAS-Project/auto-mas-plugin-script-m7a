@@ -193,8 +193,38 @@ def test_invalid_configuration_stops_before_read(monkeypatch, transport, mode, r
     assert not seen and not reads
 
 
+@pytest.mark.parametrize(
+    "error,reason",
+    [
+        (httpx.ConnectTimeout(""), "请求超时"),
+        (
+            httpx.ProxyError(f"proxy failed https://example.invalid/?q={FAKE}"),
+            "proxy failed",
+        ),
+    ],
+)
+def test_anonymous_network_error_keeps_diagnostics(
+    monkeypatch, transport, error, reason
+):
+    warnings = []
+    monkeypatch.setattr(discovery, "logger", SimpleNamespace(warning=warnings.append))
+
+    async def fail(*args, **kwargs):
+        raise error
+
+    monkeypatch.setattr(httpx.MockTransport, "handle_async_request", fail)
+    with pytest.raises(discovery.UpdateDiscoveryError) as exc:
+        check()
+    for text in (str(exc.value), "\n".join(warnings)):
+        assert type(error).__name__ in text
+        assert reason in text
+        assert FAKE not in text
+
+
 def test_network_error_does_not_retain_secret(monkeypatch, transport):
     monkeypatch.setenv(SWITCH, "1")
+    warnings = []
+    monkeypatch.setattr(discovery, "logger", SimpleNamespace(warning=warnings.append))
 
     async def fail(*args, **kwargs):
         raise httpx.ConnectError(FAKE)
@@ -202,7 +232,9 @@ def test_network_error_does_not_retain_secret(monkeypatch, transport):
     monkeypatch.setattr(httpx.MockTransport, "handle_async_request", fail)
     with pytest.raises(discovery.UpdateDiscoveryError, match="网络错误") as exc:
         check()
-    assert FAKE not in str(exc.value)
+    for text in (str(exc.value), "\n".join(warnings)):
+        assert "ConnectError" in text
+        assert FAKE not in text
     assert exc.value.__context__ is None
 
 

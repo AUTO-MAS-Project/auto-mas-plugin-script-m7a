@@ -431,13 +431,24 @@ async def _github_release(
             headers=headers,
             follow_redirects=not authenticated,
         )
-    except httpx.HTTPError:
-        response = None
-    if response is None:
-        raise UpdateDiscoveryError("GitHub 版本查询网络错误")
-    if response.status_code == 200 or (tag is not None and response.status_code == 404):
-        return response
-    raise UpdateDiscoveryError(_github_failure(response, authenticated=authenticated))
+    except httpx.HTTPError as error:
+        failure = (
+            f"GitHub 版本查询网络错误（{type(error).__name__}）"
+            if authenticated
+            else format_exception_reason(error, stage="GitHub 版本查询失败")
+        )
+    else:
+        if response.status_code == 200 or (
+            tag is not None and response.status_code == 404
+        ):
+            return response
+        raise UpdateDiscoveryError(
+            _github_failure(response, authenticated=authenticated)
+        )
+
+    # 离开 except 再记录并抛出，避免原始请求通过异常链泄露。
+    logger.warning(f"三月七更新：{failure}")
+    raise UpdateDiscoveryError(failure)
 
 
 __all__ = [
