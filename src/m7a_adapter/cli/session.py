@@ -5,12 +5,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from auto_mas_core.host.utils import get_logger
-
 from m7a_adapter.cli.probe import UpstreamStatus
-
-logger = get_logger("三月七会话")
-VERIFIED_UPSTREAM_VERSION = "v2026.12.20"
 
 
 def _has_game_window(executable: Path) -> bool:
@@ -46,12 +41,6 @@ def _has_game_window(executable: Path) -> bool:
 def target_reason(snapshot: UpstreamStatus) -> str | None:
     if snapshot.elevation != "admin":
         return "目标会话无法直接运行三月七；不会提权、切换用户或转到主桌面"
-    version = str(snapshot.raw.get("version") or snapshot.version or "").strip()
-    if version != VERIFIED_UPSTREAM_VERSION:
-        logger.warning(
-            f"当前三月七版本（{version or '未知'}）未经非主桌面任务边界验证，"
-            f"已跳过版本阻断并按当前契约继续运行（已核验基线：{VERIFIED_UPSTREAM_VERSION}）"
-        )
     if snapshot.raw.get("control_backend") != "local":
         return "目标会话仅支持三月七本机 Windows 控制后端，请检查目标账户配置与上游版本"
     game = snapshot.raw.get("game_path")
