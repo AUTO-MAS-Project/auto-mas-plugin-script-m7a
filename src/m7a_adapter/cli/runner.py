@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
 
+from auto_mas_core.execution_session import is_worker
 from auto_mas_core.host.utils import get_logger
 
 from m7a_adapter.cli import probe
@@ -30,6 +31,7 @@ from m7a_adapter.cli.process import (
     base_env,
     run_raw,
 )
+from m7a_adapter.cli.session import desktop_twin_conflict_reason, target_reason
 from m7a_adapter.installation.paths import agent_cli
 
 logger = get_logger("三月七运行")
@@ -335,6 +337,16 @@ async def run_target(
             f"安装目录缺少 {executable.name}，请先在「基本信息」里更新三月七"
         )
 
+    if is_worker():
+        if reason := await asyncio.to_thread(desktop_twin_conflict_reason):
+            return RunResult(success=False, returncode=EXIT_USAGE, message=reason)
+        # 重试/多账号切换与 L3.check 可能相隔较久，依本次实际 worker 桌面再核对。
+        snapshot = await probe.status_fresh(root)
+        reason = snapshot.blocking_reason() or await asyncio.to_thread(
+            target_reason, snapshot
+        )
+        if reason:
+            return RunResult(success=False, returncode=EXIT_USAGE, message=reason)
     args = target.cli_args()
     logger.info(f"三月七启动：{executable.name} {' '.join(args)}")
 

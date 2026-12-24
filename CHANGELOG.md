@@ -2,6 +2,10 @@
 
 本文件遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [未发布]
+
+- 添加对执行会话的支持。
+
 ## [0.1.0]
 
 - 适配宿主 SDK 5.10.0b2.dev6，统一配置字段，支持按托管开启 OBS 失败回放。
