@@ -19,7 +19,7 @@ from m7a_adapter.cli.errors import (  # noqa: F401
     M7ANotInstalled,
     M7AUnsupported,
 )
-from m7a_adapter.cli.session import target_reason
+from m7a_adapter.cli.session import desktop_twin_conflict_reason, target_reason
 from m7a_adapter.config.script import M7AConfig
 from m7a_adapter.installation import read_version, recover_pending
 from m7a_adapter.installation.access import installation_access
@@ -74,6 +74,8 @@ class M7AExpander(UserExpander[M7AConfig]):
             self._hold_install(root)
             if has_pending_journal(root):
                 return "三月七安装仍有未完成的更新，本次不运行"
+            if reason := await asyncio.to_thread(desktop_twin_conflict_reason):
+                return reason
         if not is_worker() and not self.script_config.info.installed_version:
             self.script_config.info.installed_version = read_version(root)
         try:
@@ -99,6 +101,8 @@ class M7AExpander(UserExpander[M7AConfig]):
         if is_worker():
             if has_pending_journal(root):
                 raise RuntimeError("三月七安装仍有未完成的更新，本次不运行")
+            if reason := await asyncio.to_thread(desktop_twin_conflict_reason):
+                raise RuntimeError(reason)
         else:
             await self._prepare_install(root)
 

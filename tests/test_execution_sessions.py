@@ -47,38 +47,38 @@ def test_session_declaration_reuses_account_schema_and_marks_update_credential()
     assert encrypted() in marker.metadata
 
 
-@pytest.mark.parametrize(
-    "elevation,backend,ok",
-    [
-        ("admin", "local", True),
-        ("uac", "local", False),
-        ("task", "local", False),
-        ("", "local", False),
-        ("admin", "adb", False),
-        ("admin", None, False),
-    ],
-)
+@pytest.mark.parametrize("elevation", ["admin", "uac", "task", "user", ""])
+@pytest.mark.parametrize("backend", ["local", "cloud", "adb", "playcover", None])
 @pytest.mark.asyncio
-async def test_target_checks_direct_local_control_without_changing_upstream(
-    monkeypatch, tmp_path, elevation, backend, ok
+async def test_worker_aligns_with_main_desktop_without_extra_hard_blocks(
+    monkeypatch, elevation, backend
 ):
-    game = tmp_path / "game.exe"
-    game.touch()
-    monkeypatch.setattr(
-        "m7a_adapter.cli.session._has_game_window", lambda exe: exe == game
-    )
     snap = UpstreamStatus(
         elevation=elevation,
-        raw={
-            "version": "v2026.12.20",
-            "control_backend": backend,
-            "game_path": str(game),
-        },
+        first_run_completed=True,
+        game_path_exists=False,
+        cloud_game_enable=True,
+        raw={"control_backend": backend, "version": "v2099.1.1"},
+    )
+    monkeypatch.setattr(
+        "m7a_adapter.cli.session.desktop_twin_conflict_reason", lambda: None
     )
     monkeypatch.setattr(l3, "is_worker", lambda: True)
-    assert (await l3.M7AExpander._blocking_reason(snap) is None) == ok
+    assert await l3.M7AExpander._blocking_reason(snap) is None
     monkeypatch.setattr(l3, "is_worker", lambda: False)
     assert await l3.M7AExpander._blocking_reason(snap) is None
+
+
+@pytest.mark.asyncio
+async def test_worker_still_enforces_main_desktop_blocking_reason(monkeypatch):
+    monkeypatch.setattr(
+        "m7a_adapter.cli.session.desktop_twin_conflict_reason", lambda: None
+    )
+    monkeypatch.setattr(l3, "is_worker", lambda: True)
+    first_run = UpstreamStatus(first_run_completed=False)
+    assert "首次使用" in await l3.M7AExpander._blocking_reason(first_run)
+    no_game = UpstreamStatus(game_path_exists=False, cloud_game_enable=False)
+    assert "游戏路径" in await l3.M7AExpander._blocking_reason(no_game)
 
 
 @pytest.mark.asyncio
@@ -113,38 +113,24 @@ async def test_worker_rechecks_under_one_lock_without_update_recovery_or_commit(
     )
     monkeypatch.setattr(l3, "recover_pending", uncalled)
     monkeypatch.setattr(l3, "install_update", uncalled)
-    game = tmp_path / "game.exe"
-    game.touch()
+    conflict = iter([None, "当前环境正在使用或处于三月七自带「桌面分身」中"])
+    monkeypatch.setattr(l3, "desktop_twin_conflict_reason", lambda: next(conflict))
     monkeypatch.setattr(
-        "m7a_adapter.cli.session._has_game_window", lambda exe: exe == game
+        "m7a_adapter.cli.session.desktop_twin_conflict_reason", lambda: None
     )
     status = AsyncMock(
-        side_effect=[
-            UpstreamStatus(
-                elevation="admin",
-                raw={
-                    "version": "v2026.12.20",
-                    "control_backend": "local",
-                    "game_path": str(game),
-                },
-            ),
-            UpstreamStatus(
-                elevation="task",
-                raw={
-                    "version": "v2026.12.20",
-                    "control_backend": "local",
-                    "game_path": str(game),
-                },
-            ),
-        ]
+        return_value=UpstreamStatus(
+            elevation="uac",
+            raw={"version": "v2026.12.23", "control_backend": "cloud"},
+        )
     )
     monkeypatch.setattr(l3.probe, "status_fresh", status)
     assert await state.check() is None
-    with pytest.raises(RuntimeError, match="目标会话无法直接运行"):
+    with pytest.raises(RuntimeError, match="桌面分身"):
         await state.prepare()
     await state.finish()
     assert calls == ["acquire", "release"]
-    assert status.await_count == 2
+    assert status.await_count == 1
     uncalled.assert_not_awaited()
     config.commit.assert_not_awaited()
 
@@ -196,18 +182,16 @@ async def test_worker_allows_regular_tasks_workflows_and_accounts_after_checks(
 
     cli = tmp_path / "m7a.exe"
     cli.touch()
-    game = tmp_path / "game.exe"
-    game.touch()
     monkeypatch.setattr(runner, "is_worker", lambda: True)
+    monkeypatch.setattr(runner, "desktop_twin_conflict_reason", lambda: None)
     monkeypatch.setattr(
-        "m7a_adapter.cli.session._has_game_window", lambda exe: exe.samefile(game)
+        "m7a_adapter.cli.session.desktop_twin_conflict_reason", lambda: None
     )
     snap = UpstreamStatus(
-        elevation="admin",
+        elevation="user",
         raw={
-            "control_backend": "local",
+            "control_backend": "cloud",
             "version": "v2026.12.23",
-            "game_path": str(game),
         },
     )
     status = AsyncMock(return_value=snap)
@@ -229,118 +213,101 @@ async def test_worker_allows_regular_tasks_workflows_and_accounts_after_checks(
     )
 
 
-def test_unknown_upstream_version_warns_without_blocking(monkeypatch, tmp_path):
-    from m7a_adapter.cli.session import target_reason
+def test_desktop_twin_env_blocks_and_base_env_preserves_it(monkeypatch):
+    from m7a_adapter.cli.process import base_env
+    from m7a_adapter.cli.session import DESKTOP_TWIN_ENV, desktop_twin_conflict_reason
 
-    game = tmp_path / "game.exe"
-    game.touch()
-    monkeypatch.setattr(
-        "m7a_adapter.cli.session._has_game_window", lambda exe: exe == game
-    )
-    assert (
-        target_reason(
-            UpstreamStatus(
-                elevation="admin",
-                raw={
-                    "control_backend": "local",
-                    "version": "v2099.1.1",
-                    "game_path": str(game),
-                },
-            )
-        )
-        is None
-    )
+    monkeypatch.setenv(DESKTOP_TWIN_ENV, "1")
+    assert base_env()[DESKTOP_TWIN_ENV] == "1"
+    reason = desktop_twin_conflict_reason()
+    assert reason is not None and "桌面分身" in reason
 
 
-def test_native_window_check_rejects_other_session_image_and_hidden_windows(
-    tmp_path, monkeypatch
+@pytest.mark.parametrize(
+    "occupied_mutex,error_code,blocked",
+    [
+        (None, 2, False),  # ERROR_FILE_NOT_FOUND
+        (r"Global\March7thAssistant_DesktopTwin", 0, True),
+        (r"Global\March7thAssistant_DesktopTwin_42", 0, True),
+        (r"Global\March7thAssistant_DesktopTwin", 5, True),  # ERROR_ACCESS_DENIED
+        (r"Global\March7thAssistant_DesktopTwin_42", 5, True),  # ERROR_ACCESS_DENIED
+    ],
+)
+def test_desktop_twin_mutex_detection_and_handle_cleanup(
+    monkeypatch, occupied_mutex, error_code, blocked
 ):
-    import os
-    import sys
+    from m7a_adapter.cli import session
 
-    import psutil
+    monkeypatch.delenv(session.DESKTOP_TWIN_ENV, raising=False)
+    monkeypatch.setattr(session.sys, "platform", "win32")
+    monkeypatch.setattr(session, "_current_session_id", lambda: 42)
+    closed = []
+    last_error = {"code": 0}
+    checked = []
 
-    from m7a_adapter.cli.session import _has_game_window
+    def fake_open_mutex(_access, _inherit, name):
+        checked.append(name)
+        if name == occupied_mutex:
+            if error_code == 0:
+                last_error["code"] = 0
+                return 1234
+            last_error["code"] = error_code
+            return 0
+        last_error["code"] = 2
+        return 0
 
-    game = tmp_path / "game.exe"
-    impostor = tmp_path / "other.exe"
-    game.touch()
-    impostor.touch()
-    handles = [1, 2, 3, 4]
-    monkeypatch.setitem(
-        sys.modules,
-        "win32gui",
-        SimpleNamespace(
-            IsWindowVisible=lambda hwnd: hwnd != 3,
-            GetClassName=lambda hwnd: "Other" if hwnd == 4 else "UnityWndClass",
-            EnumWindows=lambda fn, _: [fn(i, None) for i in handles],
-        ),
+    def fake_close_handle(handle):
+        closed.append(handle)
+        return True
+
+    kernel = SimpleNamespace(
+        OpenMutexW=fake_open_mutex,
+        CloseHandle=fake_close_handle,
     )
-    monkeypatch.setitem(
-        sys.modules,
-        "win32process",
-        SimpleNamespace(GetWindowThreadProcessId=lambda hwnd: (0, hwnd)),
-    )
-    monkeypatch.setitem(
-        sys.modules,
-        "win32ts",
-        SimpleNamespace(
-            ProcessIdToSessionId=lambda pid: (
-                99 if pid == 1 and pid != os.getpid() else 22
-            )
-        ),
-    )
-    monkeypatch.setattr(
-        psutil,
-        "Process",
-        lambda pid: SimpleNamespace(exe=lambda: str(impostor if pid == 2 else game)),
-    )
-    assert not _has_game_window(game)
-    handles.append(5)
-    assert _has_game_window(game)
+    monkeypatch.setattr(session.ctypes, "WinDLL", lambda *_a, **_kw: kernel)
+    monkeypatch.setattr(session.ctypes, "get_last_error", lambda: last_error["code"])
+
+    reason = session.desktop_twin_conflict_reason()
+    if blocked:
+        assert reason is not None and "桌面分身" in reason
+        if error_code == 0:
+            assert closed == [1234]
+        else:
+            assert closed == []
+    else:
+        assert reason is None
+        assert checked == [
+            r"Global\March7thAssistant_DesktopTwin",
+            r"Global\March7thAssistant_DesktopTwin_42",
+        ]
+        assert closed == []
 
 
 @pytest.mark.parametrize("ref", ["child_session", "local_user:test-channel"])
-@pytest.mark.parametrize(
-    "task,elevation,allowed",
-    [
-        ("screen_test", "admin", True),
-        ("character_export", "admin", True),
-        ("screen_test", "user", False),
-        ("screen_test", "uac", False),
-        ("screen_test", "task", False),
-        ("screen_test", "", False),
-    ],
-)
+@pytest.mark.parametrize("elevation", ["admin", "user", "uac", "task", ""])
 @pytest.mark.asyncio
-async def test_worker_launches_audited_target_in_place_only_after_fresh_checks(
-    tmp_path, monkeypatch, ref, task, elevation, allowed
+async def test_worker_launches_without_elevation_or_window_block(
+    tmp_path, monkeypatch, ref, elevation
 ):
     from m7a_adapter.cli import runner
     from m7a_adapter.cli.process import RawProcessResult
 
     cli = tmp_path / "m7a.exe"
     cli.touch()
-    # 走公开 SDK 的真实声明入口。能选择通道只代表候选，实际权限在目标端复核。
     cfg = M7AConfig()
     cfg.info.path = tmp_path
     ctx = ExecutionSessionCheckContext(ExecutionSessionSpec.resolve(ref))
     with monkeypatch.context() as admission:
         admission.setattr("m7a_adapter.plugin.sys.platform", "win32")
         assert await PLUGIN.decl.execution_session_reason(cfg, ctx) is None
-    game = tmp_path / "game.exe"
-    game.touch()
     monkeypatch.setattr(runner, "is_worker", lambda: True)
+    monkeypatch.setattr(runner, "desktop_twin_conflict_reason", lambda: None)
     monkeypatch.setattr(
-        "m7a_adapter.cli.session._has_game_window", lambda exe: exe.samefile(game)
+        "m7a_adapter.cli.session.desktop_twin_conflict_reason", lambda: None
     )
     snap = UpstreamStatus(
         elevation=elevation,
-        raw={
-            "control_backend": "local",
-            "version": "v2026.12.20",
-            "game_path": str(game),
-        },
+        raw={"control_backend": "local", "version": "v2026.12.23"},
     )
     status = AsyncMock(return_value=snap)
     monkeypatch.setattr(runner.probe, "status_fresh", status)
@@ -348,20 +315,39 @@ async def test_worker_launches_audited_target_in_place_only_after_fresh_checks(
         return_value=RawProcessResult(0, '{"run_id":"example","status":"success"}', "")
     )
     monkeypatch.setattr(runner, "run_raw", raw)
-    target = runner.RunTarget(task=task)
+    target = runner.RunTarget(task="routine")
     result = await runner.run_target(tmp_path, target, timeout_seconds=1)
     status.assert_awaited_once_with(tmp_path)
-    if not allowed:
-        assert not result.success and result.returncode == runner.EXIT_USAGE
-        assert "不会提权" in result.message
-        raw.assert_not_awaited()
-        return
     raw.assert_awaited_once()
     assert result.success and result.run_id == "example"
     assert (
         raw.await_args.args == (cli, target.cli_args())
         and raw.await_args.kwargs["cwd"] == tmp_path
     )
+
+
+@pytest.mark.asyncio
+async def test_worker_run_target_aborts_before_probe_on_desktop_twin_conflict(
+    tmp_path, monkeypatch
+):
+    from m7a_adapter.cli import runner
+
+    (tmp_path / "m7a.exe").touch()
+    monkeypatch.setattr(runner, "is_worker", lambda: True)
+    monkeypatch.setattr(
+        runner,
+        "desktop_twin_conflict_reason",
+        lambda: "当前环境正在使用或处于三月七自带「桌面分身」中",
+    )
+    unexpected = AsyncMock(side_effect=AssertionError("must not probe or launch"))
+    monkeypatch.setattr(runner.probe, "status_fresh", unexpected)
+    monkeypatch.setattr(runner, "run_raw", unexpected)
+    result = await runner.run_target(
+        tmp_path, runner.RunTarget(task="routine"), timeout_seconds=1
+    )
+    assert not result.success and result.returncode == runner.EXIT_USAGE
+    assert "桌面分身" in result.message
+    unexpected.assert_not_awaited()
 
 
 @pytest.mark.skipif(
