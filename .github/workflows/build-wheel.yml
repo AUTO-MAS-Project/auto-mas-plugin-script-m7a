@@ -66,6 +66,9 @@ jobs:
         run: |
           uv build --out-dir dist
           uvx twine@7.0.0 check --strict dist/*
+          uv run --no-project --with packaging==25.0 python .github/scripts/check_licenses.py . dist \
+            src/m7a_adapter/licenses/ICON-NOTICE.txt \
+            src/m7a_adapter/licenses/March7thAssistant-GPL-3.0.txt
 
       - name: 核对发行包身份与发布标签
         id: metadata
