@@ -8,8 +8,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from auto_mas_core import DeviceHandle, ScriptSkip, UserExpander
+from auto_mas_core.execution_session import is_worker
 from auto_mas_core.host.core import Config
-from auto_mas_core.host.services import script_install
 from auto_mas_core.host.utils import get_logger
 from auto_mas_core.host.utils_common_fluxdown_cli import FluxdownCancelUnconfirmed
 
@@ -19,8 +19,11 @@ from m7a_adapter.cli.errors import (  # noqa: F401
     M7ANotInstalled,
     M7AUnsupported,
 )
+from m7a_adapter.cli.session import desktop_twin_conflict_reason, target_reason
 from m7a_adapter.config.script import M7AConfig
 from m7a_adapter.installation import read_version, recover_pending
+from m7a_adapter.installation.access import installation_access
+from m7a_adapter.installation.apply import has_pending_journal
 from m7a_adapter.installation.paths import require_install
 from m7a_adapter.installation.update import install_update
 
@@ -66,14 +69,21 @@ class M7AExpander(UserExpander[M7AConfig]):
             return str(error)
         except M7ANotInstalled as error:
             return str(error)
-        if not self.script_config.info.installed_version:
+        if is_worker():
+            # 先占用再探测：不能从尚未确认稳定的共享安装树运行 --status。
+            self._hold_install(root)
+            if has_pending_journal(root):
+                return "三月七安装仍有未完成的更新，本次不运行"
+            if reason := await asyncio.to_thread(desktop_twin_conflict_reason):
+                return reason
+        if not is_worker() and not self.script_config.info.installed_version:
             self.script_config.info.installed_version = read_version(root)
         try:
             # 不能用下拉缓存：上一次运行结束后 30 秒内仍会报告 active_run。
             snapshot = await probe.status_fresh(root)
         except (M7ACliError, OSError) as error:
             return f"无法读取三月七运行状态：{error}"
-        blocking = snapshot.blocking_reason()
+        blocking = await self._blocking_reason(snapshot)
         if blocking:
             return blocking
         hint = snapshot.elevation_hint()
@@ -87,8 +97,37 @@ class M7AExpander(UserExpander[M7AConfig]):
 
     async def prepare(self) -> None:
         root = require_install(self.script_config.info.path)
-        self._root = root
-        self._access.enter_context(script_install.installation_access(root))
+        self._hold_install(root)
+        if is_worker():
+            if has_pending_journal(root):
+                raise RuntimeError("三月七安装仍有未完成的更新，本次不运行")
+            if reason := await asyncio.to_thread(desktop_twin_conflict_reason):
+                raise RuntimeError(reason)
+        else:
+            await self._prepare_install(root)
+
+        # 宿主准备和 worker 取得占用之间允许取消、更新或其它运行抢先开始。
+        snapshot = await probe.status_fresh(root)
+        if reason := await self._blocking_reason(snapshot):
+            raise RuntimeError(reason)
+        if snapshot.active_run:
+            run_id = snapshot.active_run.get("run_id") or "未知编号"
+            raise RuntimeError(f"三月七已有任务在运行（{run_id}），本次不执行")
+
+    def _hold_install(self, root: Path) -> None:
+        if self._root is None:
+            self._access.enter_context(installation_access(root))
+            self._root = root
+        elif self._root != root:
+            raise RuntimeError("运行期间三月七安装目录已变更")
+
+    @staticmethod
+    async def _blocking_reason(snapshot: probe.UpstreamStatus) -> str | None:
+        if reason := snapshot.blocking_reason():
+            return reason
+        return await asyncio.to_thread(target_reason, snapshot) if is_worker() else None
+
+    async def _prepare_install(self, root: Path) -> None:
         try:
             await recover_pending(root, send_log=self._log)
         except Exception as error:  # noqa: BLE001 - 安装目录不可确认时宁可拒绝运行
@@ -99,11 +138,8 @@ class M7AExpander(UserExpander[M7AConfig]):
         await self._auto_update_if_needed(root)
         await self._flush_logs()
 
-        # 更新可能替换了可执行文件，也可能恰好遇到另一个任务开始运行：再查一次。
-        snapshot = await probe.status_fresh(root)
-        if snapshot.active_run:
-            run_id = snapshot.active_run.get("run_id") or "未知编号"
-            raise RuntimeError(f"三月七已有任务在运行（{run_id}），本次不执行")
+        if not self.script_config.info.installed_version:
+            self.script_config.info.installed_version = read_version(root)
         await self.script_config.commit()
 
     async def _auto_update_if_needed(self, root: Path) -> None:
@@ -164,11 +200,13 @@ class M7AExpander(UserExpander[M7AConfig]):
             logger.warning(f"三月七流程日志写入失败：{error}")
 
     async def finish(self) -> None:
-        await self._flush_logs()
-        if self._root is not None:
-            probe.invalidate(self._root)
-        self._access.close()
-        self._access = ExitStack()
+        try:
+            await self._flush_logs()
+            if self._root is not None:
+                probe.invalidate(self._root)
+        finally:
+            self._access.close()
+            self._root = None
 
 
 def now_iso() -> str:
@@ -176,3 +214,13 @@ def now_iso() -> str:
 
 
 __all__ = ["M7AExpander", "now_iso"]
+
+
+async def prepare_host_install(script, config) -> None:
+    """托管锁内使用宿主配置及下载凭据，绝不把更新/恢复交给目标账户。"""
+    if not isinstance(config, M7AConfig):
+        raise ValueError("三月七托管类型不匹配")
+    root = require_install(config.info.path)
+    helper = M7AExpander(script, config)
+    with installation_access(root):
+        await helper._prepare_install(root)

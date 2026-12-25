@@ -398,9 +398,7 @@ async def test_prepare_skips_when_upstream_busy(
         def __exit__(self, *exc):
             return False
 
-    monkeypatch.setattr(
-        expander_module.script_install, "installation_access", lambda _root: _Lock()
-    )
+    monkeypatch.setattr(expander_module, "installation_access", lambda _root: _Lock())
     monkeypatch.setattr(
         expander_module, "recover_pending", AsyncMock(return_value=False)
     )
@@ -432,9 +430,7 @@ async def test_prepare_requires_first_run_confirmation(
         def __exit__(self, *exc):
             return False
 
-    monkeypatch.setattr(
-        expander_module.script_install, "installation_access", lambda _root: _Lock()
-    )
+    monkeypatch.setattr(expander_module, "installation_access", lambda _root: _Lock())
     monkeypatch.setattr(
         expander_module, "recover_pending", AsyncMock(return_value=False)
     )
@@ -924,6 +920,12 @@ async def test_cancellation_with_failing_settlement_reports_user_stop(
     send_result = AsyncMock(return_value=None)
     monkeypatch.setattr("m7a_adapter.tasks.worker.run_target", cancelled_run)
     monkeypatch.setattr("m7a_adapter.tasks.worker.send_result", send_result)
+
+    # 此用例验证取消结算写失败，而非启动真实 m7a.exe 查询。
+    monkeypatch.setattr(
+        "m7a_adapter.tasks.worker.probe.status_fresh",
+        AsyncMock(return_value=UpstreamStatus()),
+    )
 
     async def broken_record_user_state(*args, **kwargs):
         raise OSError("config commit failed")

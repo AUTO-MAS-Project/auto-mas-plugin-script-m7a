@@ -26,6 +26,39 @@ def _tag(text: str, color: str) -> TagItem:
     return TagItem(text=text, color=color)
 
 
+NOTES_TAG_MAX_LENGTH = 20
+
+
+def _remained_day_tag(remained_day: int) -> TagItem:
+    """剩余天数标签；颜色按剩余天数分级，-1 表示无期限。"""
+
+    if remained_day == -1:
+        color = "default"
+    elif remained_day == 0:
+        color = "red"
+    elif remained_day <= 3:
+        color = "orange"
+    elif remained_day <= 7:
+        color = "yellow"
+    elif remained_day <= 30:
+        color = "blue"
+    else:
+        color = "green"
+    text = f"剩余天数：{remained_day}天" if remained_day >= 0 else "剩余天数：无期限"
+    return _tag(text, color)
+
+
+def _notes_tag(notes: str) -> TagItem:
+    """备注标签；超过上限时截断并加省略号。"""
+
+    text = (
+        f"备注：{notes}"
+        if len(notes) <= NOTES_TAG_MAX_LENGTH
+        else f"备注：{notes[:NOTES_TAG_MAX_LENGTH]}..."
+    )
+    return _tag(text, "default")
+
+
 class M7AUserConfig(UserEntry):
     """三月七账号：绑定上游账号名/UID 与一个上游任务或流程。"""
 
@@ -132,8 +165,8 @@ class M7AUserConfig(UserEntry):
 
     notify: NotifyFields = Field(default_factory=NotifyFields)
 
-    def _result_tags(self) -> list[TagItem] | str:
-        """账号列表展示标签；不读取上游，只用已保存的运行结果。"""
+    def _result_tags(self) -> list[TagItem]:
+        """账号列表展示标签；不读取上游，只用已保存的账号信息与运行结果。"""
 
         tags: list[TagItem] = []
         status = (self.data.last_status or "").strip()
@@ -148,6 +181,8 @@ class M7AUserConfig(UserEntry):
         target = self.info.workflow if kind == "流程" else self.info.task
         if target:
             tags.append(_tag(f"{kind}：{target}", "blue"))
+        tags.append(_remained_day_tag(self.info.remained_day))
+        tags.append(_notes_tag((self.info.notes or "").strip() or "无"))
         return tags
 
     @ui_visibility("game.game_id")
@@ -190,12 +225,11 @@ class M7AUserConfig(UserEntry):
         await actions.open_client(script)
 
     @virtual_field("info.tags")
-    def compute_tags(self) -> list[TagItem] | str:
+    def compute_tags(self) -> list[TagItem]:
         try:
-            tags = self._result_tags()
+            return self._result_tags()
         except Exception as error:  # noqa: BLE001 - 标签失败不能拖垮账号列表
-            return str(error)
-        return tags if isinstance(tags, list) else []
+            return [_tag(str(error), "red")]
 
     def display_target(self) -> str:
         """当前绑定的上游目标，用于日志和通知。"""

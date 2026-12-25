@@ -291,6 +291,81 @@ add("panel.saveFailed", "保存失败", "Save failed", "保存に失敗しまし
 add("panel.actionFailed", "执行失败", "Action failed", "実行に失敗しました")
 
 
+# 配置页面读取的字段说明；字段路径和选项值保持原样。
+add(
+    "script.config.info.installed_version.tip",
+    "从所选安装目录读取的三月七版本。",
+    "March7th version read from the selected installation folder.",
+    "選択したインストール先から取得した March7th のバージョンです。",
+)
+add(
+    "script.config.updates.channel.tip",
+    "选择要检查更新的三月七发布渠道。",
+    "Choose which March7th release channel to check for updates.",
+    "更新を確認する March7th のリリースチャンネルを選択します。",
+)
+add(
+    "script.config.updates.last_result.tip",
+    "最近一次检查或安装更新的结果。",
+    "Result of the most recent update check or installation.",
+    "直近の更新確認またはインストールの結果です。",
+)
+add(
+    "script.config.run.failure_replay_enabled.tip",
+    "任务失败时保存 OBS 回放。",
+    "Save an OBS replay if the task fails.",
+    "タスクが失敗した場合に OBS のリプレイを保存します。",
+)
+add(
+    "user.config.info.target_kind.tip",
+    "选择上游内置任务，或三月七「流程编排」中保存的流程。",
+    "Choose a built-in task or a workflow saved in the March7th workflow editor.",
+    "組み込みタスク、または March7th のワークフローエディターで保存したフローを選択します。",
+)
+add(
+    "user.config.info.remained_day.tip",
+    "剩余天数；-1 表示不限制。",
+    "Remaining days; -1 means unlimited.",
+    "残り日数です。-1 は無制限です。",
+)
+add(
+    "user.config.info.notes.tip",
+    "此账号的备注。",
+    "Notes for this account.",
+    "このアカウントのメモです。",
+)
+add(
+    "user.config.data.last_run_id.tip",
+    "最近一次上游运行的编号。",
+    "ID of the most recent upstream run.",
+    "直近の March7th 実行の ID です。",
+)
+add(
+    "user.config.data.last_status.tip",
+    "最近一次上游运行的结果。",
+    "Result of the most recent upstream run.",
+    "直近の March7th 実行の結果です。",
+)
+add(
+    "user.config.data.last_error.tip",
+    "最近一次上游运行失败的原因。",
+    "Reason for the most recent upstream failure.",
+    "直近の March7th 実行が失敗した理由です。",
+)
+add(
+    "user.config.data.last_finished_at.tip",
+    "最近一次上游运行的结束时间（本地时间）。",
+    "Local time when the most recent upstream run finished.",
+    "直近の March7th 実行が終了したローカル時刻です。",
+)
+add(
+    "user.config.notify.if_send_statistic.tip",
+    "在通知中发送运行统计。",
+    "Include run statistics in notifications.",
+    "通知に実行統計を含めます。",
+)
+
+
 def render(index: int) -> str:
     """按语言列渲染整份词表。测试直接比对这里的输出，防止生成器与词表脱节。"""
 

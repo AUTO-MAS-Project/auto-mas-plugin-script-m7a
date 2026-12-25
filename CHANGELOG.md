@@ -2,8 +2,9 @@
 
 本文件遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
-## [Unreleased]
+## [未发布]
 
+- 添加对执行会话的支持。
 - 三月七的 GitHub 发布信息查询支持可选的 Windows 专用凭据，默认匿名；限流时提示可用的重试时间。
 
 ## [0.1.0]

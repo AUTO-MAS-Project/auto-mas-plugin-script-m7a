@@ -70,5 +70,17 @@
   "plugins.m7a_adapter.panel.pickFolder": "フォルダーを選択",
   "plugins.m7a_adapter.panel.editHostingSettings": "ホスト設定を編集",
   "plugins.m7a_adapter.panel.saveFailed": "保存に失敗しました",
-  "plugins.m7a_adapter.panel.actionFailed": "実行に失敗しました"
+  "plugins.m7a_adapter.panel.actionFailed": "実行に失敗しました",
+  "plugins.m7a_adapter.script.config.info.installed_version.tip": "選択したインストール先から取得した March7th のバージョンです。",
+  "plugins.m7a_adapter.script.config.updates.channel.tip": "更新を確認する March7th のリリースチャンネルを選択します。",
+  "plugins.m7a_adapter.script.config.updates.last_result.tip": "直近の更新確認またはインストールの結果です。",
+  "plugins.m7a_adapter.script.config.run.failure_replay_enabled.tip": "タスクが失敗した場合に OBS のリプレイを保存します。",
+  "plugins.m7a_adapter.user.config.info.target_kind.tip": "組み込みタスク、または March7th のワークフローエディターで保存したフローを選択します。",
+  "plugins.m7a_adapter.user.config.info.remained_day.tip": "残り日数です。-1 は無制限です。",
+  "plugins.m7a_adapter.user.config.info.notes.tip": "このアカウントのメモです。",
+  "plugins.m7a_adapter.user.config.data.last_run_id.tip": "直近の March7th 実行の ID です。",
+  "plugins.m7a_adapter.user.config.data.last_status.tip": "直近の March7th 実行の結果です。",
+  "plugins.m7a_adapter.user.config.data.last_error.tip": "直近の March7th 実行が失敗した理由です。",
+  "plugins.m7a_adapter.user.config.data.last_finished_at.tip": "直近の March7th 実行が終了したローカル時刻です。",
+  "plugins.m7a_adapter.user.config.notify.if_send_statistic.tip": "通知に実行統計を含めます。"
 }
