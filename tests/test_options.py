@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -147,3 +149,40 @@ async def test_installation_discover_lists_only_valid_installs(
     assert payload["data"] == [
         {"value": str(valid), "label": "有效安装", "version": "2026.12.10"}
     ]
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows installation registry")
+@pytest.mark.asyncio
+@pytest.mark.parametrize("count", [0, 1, 2])
+async def test_installation_discover_reads_registered_windows_paths_only(
+    tmp_path: Path, monkeypatch, count
+) -> None:
+    local = tmp_path / "LocalAppData"
+    registry = local / "March7thAssistant" / "installs.json"
+    registry.parent.mkdir(parents=True)
+    monkeypatch.setenv("LOCALAPPDATA", str(local))
+    roots = [tmp_path / f"三月七 {i}" for i in range(count)]
+    entries = []
+    for i, root in enumerate(roots):
+        root.mkdir()
+        (root / "m7a.exe").write_bytes(b"stub")
+        entries.append(
+            {
+                "path": str(root),
+                "version": f"2026.12.{i + 1}",
+                "last_seen": f"2026-12-{i + 1:02d}",
+            }
+        )
+    broken = tmp_path / "broken"
+    broken.mkdir()
+    entries.append({"path": str(broken), "last_seen": "2026-12-31"})
+    unregistered = tmp_path / "unregistered"
+    unregistered.mkdir()
+    (unregistered / "m7a.exe").write_bytes(b"stub")
+    registry.write_text(json.dumps({"installs": entries}), encoding="utf-8")
+    before = registry.read_bytes()
+    payload = await _get(_app(), "/api/plugin/m7a_adapter/installation/discover")
+    assert [item["value"] for item in payload["data"]] == [
+        str(root) for root in reversed(roots)
+    ]
+    assert registry.read_bytes() == before
