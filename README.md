@@ -100,8 +100,14 @@ $env:AUTO_MAS_HOST_SOURCE = "D:/AUTO-MAS"
 
 ## 许可与归属
 
-本插件以 AGPL-3.0-or-later 发布。图标取自三月七小助手的默认应用图标，
-上游许可见 `src/m7a_adapter/licenses/`。
+适配器代码按 [AGPL-3.0-or-later](LICENSE) 发布。发行包声明 `AGPL-3.0-or-later AND GPL-3.0`。
+
+包内 `m7a_adapter/auto_mas_icon.png` 直接取自三月七小助手 v2026.11.30
+[默认启动图标](https://github.com/moesnow/March7thAssistant/blob/acf4d34de8bb88e5204d14491868ead9e7ab51d1/assets/logo/March7th.ico) 中的 256×256 PNG 图层。
+[上游项目的 GPLv3 原文](https://github.com/moesnow/March7thAssistant/blob/acf4d34de8bb88e5204d14491868ead9e7ab51d1/LICENSE) 随包保存在
+`src/m7a_adapter/licenses/March7thAssistant-GPL-3.0.txt`。
+角色及原美术的权利归相应权利人所有，上游项目许可不能单独证明这些美术权利的授权范围。
+详见[图标来源声明](src/m7a_adapter/licenses/ICON-NOTICE.txt)和[上游图标说明](https://github.com/moesnow/March7thAssistant/blob/acf4d34de8bb88e5204d14491868ead9e7ab51d1/assets/logo/README.md)。
 
 
 ## 从旧 HSR 托管升级
