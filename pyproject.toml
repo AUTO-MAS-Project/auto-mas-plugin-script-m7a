@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "auto-mas-m7a-adapter"
-version = "0.1.0"
+version = "1.0.0"
 description = "三月七小助手（M7A）专项：安装更新、账号/流程绑定与无头调度"
 readme = { file = "README.md", content-type = "text/markdown" }
 requires-python = ">=3.12,<3.13"
@@ -15,7 +15,7 @@ keywords = [
   "auto-mas-plugin",
   "auto-mas-id:m7a_adapter",
 ]
-dependencies = ["auto-mas-core==5.10.0b2.dev6"]
+dependencies = ["auto-mas-core==5.10.0b2"]
 
 [project.urls]
 Changelog = "https://github.com/AUTO-MAS-Project/auto-mas-plugin-script-m7a/blob/main/CHANGELOG.md"
