@@ -2,6 +2,10 @@
 
 本文件遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [1.0.1]
+
+- 按更新后的 5.10.0b2 宿主重新验收发行包。
+
 ## [1.0.0]
 
 - 适配 AUTO-MAS v5.10.0-beta.2，使用发行 SDK 5.10.0b2。

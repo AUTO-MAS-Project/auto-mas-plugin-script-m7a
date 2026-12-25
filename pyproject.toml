@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "auto-mas-m7a-adapter"
-version = "1.0.0"
+version = "1.0.1"
 description = "三月七小助手（M7A）专项：安装更新、账号/流程绑定与无头调度"
 readme = { file = "README.md", content-type = "text/markdown" }
 requires-python = ">=3.12,<3.13"
