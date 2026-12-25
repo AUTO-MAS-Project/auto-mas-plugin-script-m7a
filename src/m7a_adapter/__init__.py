@@ -5,4 +5,4 @@ from auto_mas_core import PLUGIN_API_VERSION
 from .plugin import PLUGIN, Plugin
 
 __all__ = ["PLUGIN", "PLUGIN_API_VERSION", "Plugin"]
-__version__ = "1.0.1"
+__version__ = "1.0.2"
