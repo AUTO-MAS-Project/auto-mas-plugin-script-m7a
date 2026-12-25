@@ -9,6 +9,8 @@ release 接口。字节仍来自用户选定的源，所以不违反上面那条
 
 from __future__ import annotations
 
+import os
+import re
 from dataclasses import dataclass, replace
 
 import httpx
@@ -261,8 +263,9 @@ async def _query_latest(
             f"三月七更新：Mirror 酱不可达（{reason}），"
             f"用户已选 GitHub 源，改查 GitHub release 接口"
         )
-        version = await _github_latest_tag(channel=channel, proxy=proxy)
-        return _LatestVersion(version=version)
+    # 离开异常处理块后再查询，避免将 Mirror 异常串到 GitHub 错误中。
+    version = await _github_latest_tag(channel=channel, proxy=proxy)
+    return _LatestVersion(version=version)
 
 
 async def _query_mirrorchyan(
@@ -309,21 +312,12 @@ async def _github_latest_tag(*, channel: str, proxy: httpx.Proxy | None) -> str:
         proxy=proxy, follow_redirects=True, timeout=_TIMEOUT
     ) as client:
         if channel == "beta":
-            response = await client.get(
-                f"{_GITHUB_API}/repos/{GITHUB_REPO}/releases",
-                params={"per_page": "5"},
-                headers=_github_headers(),
-            )
-            response.raise_for_status()
-            releases = response.json() or []
+            response = await _github_release(client, beta=True)
+            releases = [r for r in response.json() or [] if not r.get("draft")]
             if not releases:
                 raise UpdateDiscoveryError("三月七没有可用的 GitHub 发行版")
             return str(releases[0].get("tag_name") or "")
-        response = await client.get(
-            f"{_GITHUB_API}/repos/{GITHUB_REPO}/releases/latest",
-            headers=_github_headers(),
-        )
-        response.raise_for_status()
+        response = await _github_release(client)
         return str((response.json() or {}).get("tag_name") or "")
 
 
@@ -340,13 +334,9 @@ async def _github_asset(
     ) as client:
         payload = None
         for candidate_tag in _tag_candidates(tag):
-            response = await client.get(
-                f"{_GITHUB_API}/repos/{GITHUB_REPO}/releases/tags/{candidate_tag}",
-                headers=_github_headers(),
-            )
+            response = await _github_release(client, tag=candidate_tag)
             if response.status_code == 404:
                 continue
-            response.raise_for_status()
             payload = response.json()
             break
 
@@ -366,8 +356,99 @@ def _tag_candidates(tag: str) -> tuple[str, ...]:
     return (tag, stripped) if tag != stripped else (tag, f"v{tag}")
 
 
-def _github_headers() -> dict[str, str]:
-    return {"User-Agent": _USER_AGENT, "Accept": "application/vnd.github+json"}
+def _github_authorization() -> str:
+    """只有显式启用时才读取 Windows 专用凭据，不使用 Git 或 gh 的身份。"""
+    try:
+        import pywintypes
+        import win32cred
+    except ImportError:
+        raise UpdateDiscoveryError("当前环境不支持 Windows 凭据管理器") from None
+
+    try:
+        item = win32cred.CredRead(
+            "AUTO-MAS:HSR:GitHub:public-releases", win32cred.CRED_TYPE_GENERIC, 0
+        )
+        value = item["CredentialBlob"].decode("utf-16-le")
+        if re.fullmatch(r"[A-Za-z0-9_-]+", value):
+            return "Bearer " + value
+    except (OSError, pywintypes.error, KeyError, AttributeError, UnicodeError):
+        pass
+    raise UpdateDiscoveryError("GitHub 专用凭据不可用，未发送请求")
+
+
+def _github_failure(response: httpx.Response, *, authenticated: bool) -> str:
+    from datetime import datetime, timedelta, timezone
+
+    status = response.status_code
+    if status == 401 and authenticated:
+        return "GitHub 认证失败，请检查专用凭据"
+    if status in (403, 429):
+        delay = response.headers.get("retry-after", "")
+        if re.fullmatch(r"[0-9]{1,9}", delay):
+            return f"GitHub 限流，请在 {delay} 秒后重试"
+        if response.headers.get("x-ratelimit-remaining") == "0":
+            try:
+                epoch = int(response.headers.get("x-ratelimit-reset", ""))
+                if epoch <= 0:
+                    return "GitHub 额度耗尽，请稍后再试"
+                reset = datetime.fromtimestamp(epoch, timezone(timedelta(hours=8)))
+            except (ValueError, OverflowError, OSError):
+                return "GitHub 额度耗尽，请稍后再试"
+            return f"GitHub 额度耗尽，北京时间 {reset:%Y-%m-%d %H:%M:%S} 后重试"
+        if status == 429:
+            return "GitHub 限流，请稍后再试"
+    if 300 <= status < 400:
+        return "GitHub 版本查询发生重定向，已停止"
+    return f"GitHub 版本查询失败 (HTTP {status})"
+
+
+async def _github_release(
+    client: httpx.AsyncClient, *, tag: str | None = None, beta: bool = False
+) -> httpx.Response:
+    """认证只用于三月七的发布元数据；不改变客户端默认头或包下载。"""
+    headers = httpx.Headers(
+        {"User-Agent": _USER_AGENT, "Accept": "application/vnd.github+json"}
+    )
+    mode = os.getenv("AUTO_MAS_M7A_GITHUB_AUTH", "0")
+    if mode not in ("0", "1"):
+        raise UpdateDiscoveryError("GitHub 认证开关只接受 0 或 1")
+    authenticated = mode == "1"
+    suffix = "" if beta else "/latest"
+    if tag is not None:
+        suffix = "/tags/" + tag
+    if authenticated:
+        if GITHUB_REPO != "moesnow/March7thAssistant":
+            raise UpdateDiscoveryError("非预期的 GitHub 仓库，已停止")
+        if tag is not None and not re.fullmatch(
+            r"[A-Za-z0-9][A-Za-z0-9._+-]{0,127}", tag
+        ):
+            raise UpdateDiscoveryError("版本标记不合法，已停止")
+        headers["Authorization"] = _github_authorization()
+    try:
+        response = await client.get(
+            f"{_GITHUB_API}/repos/{GITHUB_REPO}/releases{suffix}",
+            params={"per_page": "5"} if beta else None,
+            headers=headers,
+            follow_redirects=not authenticated,
+        )
+    except httpx.HTTPError as error:
+        failure = (
+            f"GitHub 版本查询网络错误（{type(error).__name__}）"
+            if authenticated
+            else format_exception_reason(error, stage="GitHub 版本查询失败")
+        )
+    else:
+        if response.status_code == 200 or (
+            tag is not None and response.status_code == 404
+        ):
+            return response
+        raise UpdateDiscoveryError(
+            _github_failure(response, authenticated=authenticated)
+        )
+
+    # 离开 except 再记录并抛出，避免原始请求通过异常链泄露。
+    logger.warning(f"三月七更新：{failure}")
+    raise UpdateDiscoveryError(failure)
 
 
 __all__ = [
