@@ -7,7 +7,7 @@ from contextlib import ExitStack
 from datetime import UTC, datetime
 from pathlib import Path
 
-from auto_mas_core import DeviceHandle, ScriptSkip, UserExpander
+from auto_mas_core import DeviceHandle, ScriptSkip, TaskMode, UserExpander
 from auto_mas_core.execution_session import is_worker
 from auto_mas_core.host.core import Config
 from auto_mas_core.host.utils import get_logger
@@ -26,6 +26,7 @@ from m7a_adapter.installation.access import installation_access
 from m7a_adapter.installation.apply import has_pending_journal
 from m7a_adapter.installation.paths import require_install
 from m7a_adapter.installation.update import install_update
+from m7a_adapter.notify import send_task_report
 
 logger = get_logger("三月七调度")
 
@@ -204,6 +205,21 @@ class M7AExpander(UserExpander[M7AConfig]):
             await self._flush_logs()
             if self._root is not None:
                 probe.invalidate(self._root)
+            task_info = getattr(self, "task_info", None)
+            script_info = getattr(self, "script_info", None)
+            if (
+                task_info is not None
+                and script_info is not None
+                and task_info.mode == TaskMode.AUTO_PROXY
+            ):
+                await send_task_report(
+                    task_info=task_info,
+                    script_name=script_info.info.name,
+                    users=script_info.users.values(),
+                    begin_time=self.begin_time,
+                    mode=task_info.mode,
+                    fallback_result=getattr(script_info, "result", "") or "",
+                )
         finally:
             self._access.close()
             self._root = None
