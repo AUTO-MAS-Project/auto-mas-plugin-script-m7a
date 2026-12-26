@@ -98,7 +98,7 @@ class M7AConfig(ScriptEntry):
 
     class ActionFields(ConfigGroup):
         discover: Trigger = trigger(
-            timeout=120, description="查找本机已登记的三月七安装并填入安装目录"
+            timeout=120, description="查找本机已登记的三月七安装，路径由用户选择"
         )
 
         check_update: Trigger = trigger(

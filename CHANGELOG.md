@@ -2,6 +2,10 @@
 
 本文件遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [未发布]
+
+- 查找已登记安装时先选择并确认保存，取消查找不会更改原安装目录。
+
 ## [1.0.3]
 
 - 适配 AUTO-MAS v5.10.0-beta.4，依赖发行 SDK 5.10.0b4。

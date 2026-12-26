@@ -59,9 +59,9 @@ add(
 )
 add(
     "script.config.action.discover.tip",
-    "读取三月七登记的安装位置并自动填入。",
-    "Read the install locations registered by March7th and fill one in.",
-    "三月七が登録したインストール先を読み取り、自動入力します。",
+    "读取三月七登记的安装位置，确认选择后手动保存路径。",
+    "Read install locations registered by March7th; confirm a choice before saving the path.",
+    "三月七が登録したインストール先を検索し、選択を確認してからパスを保存します。",
 )
 add(
     "script.config.action.check_update.label", "检查更新", "Check updates", "更新を確認"
@@ -289,6 +289,30 @@ add(
 )
 add("panel.saveFailed", "保存失败", "Save failed", "保存に失敗しました")
 add("panel.actionFailed", "执行失败", "Action failed", "実行に失敗しました")
+add(
+    "panel.selectInstall",
+    "选择已登记的安装",
+    "Choose a registered install",
+    "登録済みのインストール先を選択",
+)
+add(
+    "panel.savePath",
+    "保存路径",
+    "Save path",
+    "パスを保存",
+)
+add(
+    "panel.cancel",
+    "取消",
+    "Cancel",
+    "キャンセル",
+)
+add(
+    "panel.noRegisteredInstall",
+    "未找到已登记的三月七安装，请手动选择安装目录。",
+    "No registered March7th install found. Choose the installation folder manually.",
+    "登録済みの三月七が見つかりません。インストールフォルダーを手動で選択してください。",
+)
 
 
 # 配置页面读取的字段说明；字段路径和选项值保持原样。

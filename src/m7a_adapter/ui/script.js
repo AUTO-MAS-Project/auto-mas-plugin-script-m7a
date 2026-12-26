@@ -71,6 +71,7 @@ globalThis.__AUTO_MAS_PLUGIN_MODULE__ = (function () {
         if (!result.ok) {
           panel.notify('error', result.message || text('panel.saveFailed') || 'Save failed')
         }
+        return result.ok
       }
 
       // 同一时刻只允许一个动作：宿主对触发器本身也会去重，这里做按钮级 loading。
@@ -101,6 +102,61 @@ globalThis.__AUTO_MAS_PLUGIN_MODULE__ = (function () {
         if (result?.path) {
           draft.path = result.path
           await save('info', 'path', result.path)
+        }
+      }
+
+      // 查找仅列出上游登记安装；弹层选择是本地草稿，保存须用户明确确认。
+      const installChoices = ref([])
+      const selectedInstall = ref(undefined)
+      const installDialogOpen = ref(false)
+      const savingInstall = ref(false)
+
+      async function findInstall() {
+        if (busyAction.value || disabled.value) return
+        busyAction.value = 'action.discover'
+        try {
+          const result = await panel.request('GET', '/installation/discover')
+          const payload = result?.data
+          if (!result?.ok || payload?.code !== 200 || !Array.isArray(payload.data)) {
+            panel.notify('error', text('panel.actionFailed') || 'Find install failed')
+            return
+          }
+          if (!payload.data.length) {
+            panel.notify('info', text('panel.noRegisteredInstall') || 'No registered install')
+            return
+          }
+          installChoices.value = payload.data
+          selectedInstall.value = payload.data.length === 1 ? payload.data[0].value : undefined
+          installDialogOpen.value = true
+        } catch {
+          panel.notify('error', text('panel.actionFailed') || 'Find install failed')
+        } finally {
+          busyAction.value = ''
+        }
+      }
+
+      function closeInstallChoices() {
+        if (savingInstall.value) return
+        installDialogOpen.value = false
+        selectedInstall.value = undefined
+        installChoices.value = []
+      }
+
+      async function saveInstallChoice() {
+        const selected = selectedInstall.value
+        if (!selected || savingInstall.value || disabled.value) return
+        savingInstall.value = true
+        try {
+          if (await save('info', 'path', selected)) {
+            draft.path = selected
+            installDialogOpen.value = false
+            selectedInstall.value = undefined
+            installChoices.value = []
+          }
+        } catch {
+          panel.notify('error', text('panel.saveFailed') || 'Save failed')
+        } finally {
+          savingInstall.value = false
         }
       }
 
@@ -227,7 +283,7 @@ globalThis.__AUTO_MAS_PLUGIN_MODULE__ = (function () {
                               size: 'large',
                               loading: actionLoading('action', 'discover'),
                               disabled: disabled.value,
-                              onClick: () => void run('action', 'discover'),
+                              onClick: () => void findInstall(),
                             },
                             () => text('action.discover.label') ?? 'discover'
                           ),
@@ -317,6 +373,30 @@ globalThis.__AUTO_MAS_PLUGIN_MODULE__ = (function () {
               ],
             }
           ),
+          h(antd.Modal, {
+            open: installDialogOpen.value,
+            title: text('action.discover.label') || 'Find install',
+            okText: text('panel.savePath') || 'Save path',
+            cancelText: text('panel.cancel') || 'Cancel',
+            width: 680,
+            confirmLoading: savingInstall.value,
+            okButtonProps: { disabled: !selectedInstall.value || disabled.value },
+            cancelButtonProps: { disabled: savingInstall.value },
+            closable: !savingInstall.value,
+            keyboard: !savingInstall.value,
+            maskClosable: !savingInstall.value,
+            onOk: () => void saveInstallChoice(),
+            onCancel: closeInstallChoices,
+          }, {
+            default: () => h(antd.Select, {
+              value: selectedInstall.value,
+              options: installChoices.value,
+              placeholder: text('panel.selectInstall') || 'Choose an install',
+              style: { width: '100%' },
+              disabled: savingInstall.value || disabled.value,
+              'onUpdate:value': value => { selectedInstall.value = value },
+            }),
+          }),
         ])
     },
   })
