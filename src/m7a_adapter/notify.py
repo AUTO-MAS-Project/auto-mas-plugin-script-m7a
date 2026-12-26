@@ -95,7 +95,7 @@ async def send_task_report(
         return
     completed = sum(user.status == "完成" for user in user_list)
     # 与宿主 UserRunSummary 同口径：「跳过」不算未完成，其余（异常/等待/已取消）算。
-    uncompleted = sum(user.status in {"异常", "等待"} for user in user_list)
+    uncompleted = sum(user.status in {"异常", "等待", "已取消"} for user in user_list)
     rows = [UserReportText(name=user.name, result=user.result) for user in user_list]
     content = render_user_result_text(rows) or fallback_result
     mode_zh = TASK_MODE_ZH.get(mode, str(mode))
