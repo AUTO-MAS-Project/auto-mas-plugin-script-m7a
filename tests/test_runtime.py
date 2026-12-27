@@ -382,6 +382,25 @@ async def test_worker_workflow_target_has_no_account(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("after_finish", ["None", "Exit"])
+async def test_worker_target_forwards_after_finish(
+    isolated_app_paths, monkeypatch, tmp_path, after_finish: str
+):
+    root = _install_root(tmp_path)
+    scripts, sid, user_id = await _collections(monkeypatch, root)
+    scripts[sid].run.after_finish = after_finish
+    await scripts[sid].commit()
+    expander, script_info, task_info = _expander(monkeypatch, scripts, sid, root)
+    node = _user_node(scripts[sid].users[user_id])
+    worker = M7AWorker(expander, node, scripts[sid].users[user_id])
+    worker.user_info = node
+    worker.script_info = script_info
+    worker.task_info = task_info
+    args = worker.target().cli_args()
+    assert args[args.index("--after-finish") + 1] == after_finish
+
+
+@pytest.mark.asyncio
 async def test_prepare_skips_when_upstream_busy(
     isolated_app_paths, monkeypatch, tmp_path
 ):

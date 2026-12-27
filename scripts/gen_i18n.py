@@ -128,9 +128,9 @@ add(
 )
 add(
     "script.config.run.after_finish.tip",
-    "传给三月七 --after-finish 参数：默认无操作，选择退出游戏会在任务完成后关闭游戏（不影响上游其他配置）。",
-    "Passed to March7th --after-finish: None by default; Exit closes the game when finished without modifying upstream settings.",
-    "三月七の --after-finish に渡す操作です。既定は無操作、Exit は完了後にゲームを終了します（上流設定は変更しません）。",
+    "传给三月七 --after-finish 参数：默认无操作；选择「退出游戏」会在每次上游单次运行结束时退出游戏（含普通任务失败，而非仅成功或全部重试结束后），不影响上游其他配置。",
+    "Passed to March7th --after-finish: None by default; Exit closes the game at the end of each upstream run (including normal task failures, not only on success or after all MAS retries), without modifying upstream settings.",
+    "三月七の --after-finish に渡す操作です。既定は無操作；「ゲームを終了」は上流の各単発実行終了時にゲームを終了します（成功時や全再試行後だけでなく通常タスク失敗時も含み、上流設定は変更しません）。",
 )
 add(
     "script.config.run.after_finish.options.None",

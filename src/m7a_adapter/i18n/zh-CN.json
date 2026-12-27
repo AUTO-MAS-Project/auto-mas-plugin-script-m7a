@@ -23,7 +23,7 @@
   "plugins.m7a_adapter.script.config.run.hard_time_limit.label": "单账号总时限（分钟）",
   "plugins.m7a_adapter.script.config.run.hard_time_limit.tip": "包含全部重试；到时限后不再开始新的尝试。",
   "plugins.m7a_adapter.script.config.run.after_finish.label": "完成后操作",
-  "plugins.m7a_adapter.script.config.run.after_finish.tip": "传给三月七 --after-finish 参数：默认无操作，选择退出游戏会在任务完成后关闭游戏（不影响上游其他配置）。",
+  "plugins.m7a_adapter.script.config.run.after_finish.tip": "传给三月七 --after-finish 参数：默认无操作；选择「退出游戏」会在每次上游单次运行结束时退出游戏（含普通任务失败，而非仅成功或全部重试结束后），不影响上游其他配置。",
   "plugins.m7a_adapter.script.config.run.after_finish.options.None": "无操作",
   "plugins.m7a_adapter.script.config.run.after_finish.options.Exit": "退出游戏",
   "plugins.m7a_adapter.script.config.updates.auto_update_mode.label": "运行前自动更新",

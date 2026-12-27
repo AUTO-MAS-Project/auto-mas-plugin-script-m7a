@@ -70,7 +70,7 @@ class M7AConfig(ScriptEntry):
 
         after_finish: Literal["None", "Exit"] = Field(
             default="None",
-            description="任务完成后传给三月七 --after-finish 的操作：None 不操作，Exit 退出游戏",
+            description="传给三月七 --after-finish 的操作：None 不操作；Exit 在每次上游单次运行结束时退出游戏（含普通任务失败，而非仅成功或全部重试结束后）",
         )
 
     run: RunFields = Field(default_factory=RunFields)
