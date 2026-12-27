@@ -2,6 +2,10 @@
 
 本文件遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [1.0.5]
+
+- 支持从 5.10.0-beta.4 起的 AUTO-MAS 5.10 系列版本。
+
 ## [1.0.4]
 
 - 任务结束后发送自动代理任务报告。
