@@ -23,7 +23,7 @@
   "plugins.m7a_adapter.script.config.run.hard_time_limit.label": "Per-account total limit (minutes)",
   "plugins.m7a_adapter.script.config.run.hard_time_limit.tip": "Covers all retries; no new attempt starts after this limit.",
   "plugins.m7a_adapter.script.config.run.after_finish.label": "After finish",
-  "plugins.m7a_adapter.script.config.run.after_finish.tip": "Passed to March7th --after-finish: None by default; Exit closes the game at the end of each upstream run (including normal task failures, not only on success or after all MAS retries), without modifying upstream settings.",
+  "plugins.m7a_adapter.script.config.run.after_finish.tip": "Passed to March7th --after-finish after each run (including failures); leaves upstream settings unchanged.",
   "plugins.m7a_adapter.script.config.run.after_finish.options.None": "None",
   "plugins.m7a_adapter.script.config.run.after_finish.options.Exit": "Exit game",
   "plugins.m7a_adapter.script.config.updates.auto_update_mode.label": "Update before running",

@@ -23,7 +23,7 @@
   "plugins.m7a_adapter.script.config.run.hard_time_limit.label": "アカウントごとの総時間（分）",
   "plugins.m7a_adapter.script.config.run.hard_time_limit.tip": "すべての再試行を含みます。超過後は新しい試行を開始しません。",
   "plugins.m7a_adapter.script.config.run.after_finish.label": "完了後の操作",
-  "plugins.m7a_adapter.script.config.run.after_finish.tip": "三月七の --after-finish に渡す操作です。既定は無操作；「ゲームを終了」は上流の各単発実行終了時にゲームを終了します（成功時や全再試行後だけでなく通常タスク失敗時も含み、上流設定は変更しません）。",
+  "plugins.m7a_adapter.script.config.run.after_finish.tip": "各実行終了時（失敗含む）に三月七の --after-finish へ渡します。上流設定は変更しません。",
   "plugins.m7a_adapter.script.config.run.after_finish.options.None": "何もしない",
   "plugins.m7a_adapter.script.config.run.after_finish.options.Exit": "ゲームを終了",
   "plugins.m7a_adapter.script.config.updates.auto_update_mode.label": "実行前の自動更新",
