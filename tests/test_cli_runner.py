@@ -63,6 +63,21 @@ def test_task_target_always_pins_non_interactive_and_after_finish() -> None:
     assert "--force" not in args
 
 
+@pytest.mark.parametrize("after_finish", ["None", "Exit"])
+def test_cli_args_forwards_after_finish_for_task_and_workflow(
+    after_finish: str,
+) -> None:
+    task_args = RunTarget(
+        kind="Task", task="main", after_finish=after_finish
+    ).cli_args()
+    assert task_args[task_args.index("--after-finish") + 1] == after_finish
+
+    workflow_args = RunTarget(
+        kind="Workflow", workflow="每日", after_finish=after_finish
+    ).cli_args()
+    assert workflow_args[workflow_args.index("--after-finish") + 1] == after_finish
+
+
 def test_workflow_target_never_passes_account() -> None:
     args = RunTarget(kind="Workflow", workflow="每日", account="all").cli_args()
     assert args[:2] == ["--workflow-name", "每日"]

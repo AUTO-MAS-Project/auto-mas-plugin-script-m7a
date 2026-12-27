@@ -68,6 +68,11 @@ class M7AConfig(ScriptEntry):
             default=120, description="单账号运行总时限（分钟），包含全部重试"
         )
 
+        after_finish: Literal["None", "Exit"] = Field(
+            default="None",
+            description="任务完成后传给三月七 --after-finish 的操作：None 不操作，Exit 退出游戏",
+        )
+
     run: RunFields = Field(default_factory=RunFields)
 
     class UpdateFields(ConfigGroup):

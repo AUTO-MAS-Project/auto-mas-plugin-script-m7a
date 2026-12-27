@@ -39,6 +39,7 @@ globalThis.__AUTO_MAS_PLUGIN_MODULE__ = (function () {
         run_time_limit: 60,
         run_times_limit: 2,
         hard_time_limit: 120,
+        after_finish: 'None',
       })
 
       function sync() {
@@ -58,6 +59,7 @@ globalThis.__AUTO_MAS_PLUGIN_MODULE__ = (function () {
         draft.run_time_limit = run.run_time_limit ?? 60
         draft.run_times_limit = run.run_times_limit ?? 2
         draft.hard_time_limit = run.hard_time_limit ?? 120
+        draft.after_finish = run.after_finish ?? 'None'
       }
 
       watch(
@@ -313,6 +315,16 @@ globalThis.__AUTO_MAS_PLUGIN_MODULE__ = (function () {
                     onChange: value => void save('run', 'failure_replay_enabled', value),
                   })),
                   numberField('hard_time_limit', label('run', 'hard_time_limit')),
+                  selectField(
+                    'run',
+                    'after_finish',
+                    draft.after_finish,
+                    ['None', 'Exit'],
+                    label('run', 'after_finish'),
+                    value => {
+                      draft.after_finish = value
+                    }
+                  ),
                 ]),
               ],
             }

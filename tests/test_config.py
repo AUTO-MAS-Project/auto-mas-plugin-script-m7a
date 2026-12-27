@@ -27,6 +27,7 @@ def test_script_defaults_match_thin_glue_contract() -> None:
     assert config.info.installed_version == ""
     assert (config.run.run_time_limit, config.run.run_times_limit) == (60, 2)
     assert config.run.hard_time_limit == 120
+    assert config.run.after_finish == "None"
     assert config.updates.auto_update_mode == "BeforeRun"
     assert config.updates.source == "GitHub"
     assert config.updates.channel == "stable"

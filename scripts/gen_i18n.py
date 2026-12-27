@@ -121,6 +121,30 @@ add(
     "すべての再試行を含みます。超過後は新しい試行を開始しません。",
 )
 add(
+    "script.config.run.after_finish.label",
+    "完成后操作",
+    "After finish",
+    "完了後の操作",
+)
+add(
+    "script.config.run.after_finish.tip",
+    "传给三月七 --after-finish 参数：默认无操作，选择退出游戏会在任务完成后关闭游戏（不影响上游其他配置）。",
+    "Passed to March7th --after-finish: None by default; Exit closes the game when finished without modifying upstream settings.",
+    "三月七の --after-finish に渡す操作です。既定は無操作、Exit は完了後にゲームを終了します（上流設定は変更しません）。",
+)
+add(
+    "script.config.run.after_finish.options.None",
+    "无操作",
+    "None",
+    "何もしない",
+)
+add(
+    "script.config.run.after_finish.options.Exit",
+    "退出游戏",
+    "Exit game",
+    "ゲームを終了",
+)
+add(
     "script.config.updates.auto_update_mode.label",
     "运行前自动更新",
     "Update before running",

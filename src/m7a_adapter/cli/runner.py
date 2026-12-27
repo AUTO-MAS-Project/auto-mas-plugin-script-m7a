@@ -53,6 +53,9 @@ _LAUNCH_RUN_ID_RE = re.compile(r"^\[m7a\].*运行编号\s*(\d{8}-\d{6}-[0-9a-f]{
 _CREATE_TIME_TOLERANCE = 1.0
 
 
+AfterFinishAction = Literal["None", "Exit"]
+
+
 @dataclass(frozen=True)
 class RunTarget:
     """一次运行要交给上游的目标。"""
@@ -61,6 +64,7 @@ class RunTarget:
     task: str = "main"
     workflow: str = ""
     account: str = ""
+    after_finish: AfterFinishAction = "None"
 
     def validate(self) -> None:
         if self.kind == "Workflow":
@@ -83,9 +87,14 @@ class RunTarget:
         return label
 
     def cli_args(self) -> list[str]:
-        """固定参数：不执行上游「完成后操作」、不等待按键、末行输出运行记录。"""
+        """固定非交互与 JSON 运行记录；完成后操作按配置透传（默认 None）。"""
 
-        common = ["--after-finish", "None", "--non-interactive", "--json"]
+        common = [
+            "--after-finish",
+            self.after_finish,
+            "--non-interactive",
+            "--json",
+        ]
         if self.kind == "Workflow":
             return ["--workflow-name", self.workflow.strip(), *common]
         args = [self.task.strip(), *common]
