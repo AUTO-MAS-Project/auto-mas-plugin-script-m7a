@@ -2,6 +2,10 @@
 
 本文件遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [1.0.4]
+
+- 任务结束后发送自动代理任务报告。
+
 ## [1.0.3]
 
 - 适配 AUTO-MAS v5.10.0-beta.4，依赖发行 SDK 5.10.0b4。
