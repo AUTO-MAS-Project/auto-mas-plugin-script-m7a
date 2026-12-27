@@ -36,6 +36,7 @@ globalThis.__AUTO_MAS_PLUGIN_MODULE__ = (function () {
         mirror_chyan_cdk: '',
         last_result: '',
         failure_replay_enabled: false,
+        close_game_after_run: true,
         run_time_limit: 60,
         run_times_limit: 2,
         hard_time_limit: 120,
@@ -55,6 +56,7 @@ globalThis.__AUTO_MAS_PLUGIN_MODULE__ = (function () {
         draft.mirror_chyan_cdk = update.mirror_chyan_cdk ?? ''
         draft.last_result = update.last_result ?? ''
         draft.failure_replay_enabled = run.failure_replay_enabled ?? false
+        draft.close_game_after_run = run.close_game_after_run ?? true
         draft.run_time_limit = run.run_time_limit ?? 60
         draft.run_times_limit = run.run_times_limit ?? 2
         draft.hard_time_limit = run.hard_time_limit ?? 120
@@ -313,6 +315,10 @@ globalThis.__AUTO_MAS_PLUGIN_MODULE__ = (function () {
                     onChange: value => void save('run', 'failure_replay_enabled', value),
                   })),
                   numberField('hard_time_limit', label('run', 'hard_time_limit')),
+                  fieldFrame(label('run', 'close_game_after_run'), h(antd.Switch, {
+                    checked: draft.close_game_after_run, disabled: disabled.value,
+                    onChange: value => void save('run', 'close_game_after_run', value),
+                  })),
                 ]),
               ],
             }

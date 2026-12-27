@@ -25,6 +25,12 @@ add(
     "Save OBS replay on failure",
     "失敗時に OBS リプレイを保存",
 )
+add(
+    "script.config.run.close_game_after_run.label",
+    "完成后退出游戏",
+    "Exit game after running",
+    "実行後にゲームを終了",
+)
 # 分组标题放在 ``plugins.<id>.config.<Group>.label``：与字段键
 # ``plugins.<id>.<scope>.config.<Group>.<Field>.label`` 不共享节点，
 # 否则加载器展开成树时会把同一个节点同时当作叶子和父节点而报结构冲突。
@@ -315,6 +321,12 @@ add(
     "任务失败时保存 OBS 回放。",
     "Save an OBS replay if the task fails.",
     "タスクが失敗した場合に OBS のリプレイを保存します。",
+)
+add(
+    "script.config.run.close_game_after_run.tip",
+    "任务结束后只向三月七传「退出游戏」，不会使用上游配置的关机、睡眠或循环等完成后操作。",
+    "Only passes Exit to March7th after a run; the upstream configured shutdown, sleep, loop, or other post-run actions are never used.",
+    "実行終了後に三月七へ「ゲーム終了」だけを渡します。上流設定のシャットダウン・スリープ・ループなどは使用しません。",
 )
 add(
     "user.config.info.target_kind.tip",

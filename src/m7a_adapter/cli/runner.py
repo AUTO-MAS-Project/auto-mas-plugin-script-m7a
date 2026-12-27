@@ -61,6 +61,7 @@ class RunTarget:
     task: str = "main"
     workflow: str = ""
     account: str = ""
+    close_game_after_run: bool = False
 
     def validate(self) -> None:
         if self.kind == "Workflow":
@@ -83,9 +84,10 @@ class RunTarget:
         return label
 
     def cli_args(self) -> list[str]:
-        """固定参数：不执行上游「完成后操作」、不等待按键、末行输出运行记录。"""
+        """固定参数：不等待按键、末行输出运行记录；完成后动作只允许 None 或 Exit。"""
 
-        common = ["--after-finish", "None", "--non-interactive", "--json"]
+        after_finish = "Exit" if self.close_game_after_run else "None"
+        common = ["--after-finish", after_finish, "--non-interactive", "--json"]
         if self.kind == "Workflow":
             return ["--workflow-name", self.workflow.strip(), *common]
         args = [self.task.strip(), *common]
