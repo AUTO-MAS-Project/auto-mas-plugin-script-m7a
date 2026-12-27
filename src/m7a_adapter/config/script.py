@@ -53,6 +53,10 @@ class M7AConfig(ScriptEntry):
     info: InfoFields = Field(default_factory=InfoFields)  # pyright: ignore[reportIncompatibleVariableOverride]
 
     class RunFields(ConfigGroup):
+        close_game_after_run: bool = Field(
+            default=True,
+            description="任务结束后退出游戏：仅传 --after-finish Exit，绝不使用上游的关机/循环等配置",
+        )
         failure_replay_enabled: bool = Field(
             default=False, description="失败时保存 OBS 回放"
         )

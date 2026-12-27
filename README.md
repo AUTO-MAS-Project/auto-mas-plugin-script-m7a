@@ -96,7 +96,8 @@ $env:AUTO_MAS_HOST_SOURCE = "D:/AUTO-MAS"
 一次失败重试，并核对账号状态与通知。真实账号、UID 与日志原文不要提交到仓库。
 
 上游命令行契约以 March7thAssistant `m7a.exe --help` 与 `assets/agent/skills/march7th-assistant/SKILL.md` 为准；
-本插件固定使用 `--after-finish None --non-interactive --json`，并把 `--account` 交给上游。
+本插件固定使用 `--non-interactive --json`，并把 `--account` 交给上游；完成后动作只允许 `None` 或 `Exit`：
+托管设置「完成后退出游戏」默认开启（传 `--after-finish Exit`），关闭时传 `None`，不会使用上游配置里的关机、睡眠或循环等完成后操作。
 
 ## 许可与归属
 
