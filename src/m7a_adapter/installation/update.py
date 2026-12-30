@@ -38,6 +38,7 @@ from .discover import (
     UpdateDiscoveryError,
     authorize_mirror_download,
     discover,
+    request_full_candidate,
 )
 from .download import AbortFn, M7AUpdateAborted
 from .guards import (
@@ -106,10 +107,22 @@ async def check_update(
     channel: str = "stable",
     cdk: str = "",
     proxy: httpx.Proxy | None = None,
+    allow_incremental: bool = True,
 ) -> DiscoveryResult:
-    """只查版本；即将下载时才由调用方再次要求 Mirror 酱授权。"""
+    """只查版本；Mirror 酱单次请求即可同时拿到版本、更新日志与下载地址。
+
+    是否申请增量包由本机状态决定：本地版本可解析、没有未完成的更新事务、
+    且已安装三月七入口时才带 ``current_version``；否则请求全量包。
+    """
 
     current = await asyncio.to_thread(read_version, install_root)
+    installed = agent_cli(install_root).is_file()
+    eligible = (
+        allow_incremental
+        and installed
+        and bool(current)
+        and not has_pending_journal(install_root)
+    )
     return await discover(
         current_version=current,
         source=coerce_source(source),
@@ -117,6 +130,7 @@ async def check_update(
         cdk=cdk,
         proxy=proxy,
         seven_zip_available=find_seven_zip(install_root) is not None,
+        incremental_eligible=eligible,
     )
 
 
@@ -209,9 +223,18 @@ async def install_update(
     if should_abort and should_abort():
         raise asyncio.CancelledError
     if result.download_authorization_pending:
+        eligible = result.incremental_requested or (
+            bool(result.current_version)
+            and agent_cli(install_root).is_file()
+            and not has_pending_journal(install_root)
+        )
         try:
             result = await authorize_mirror_download(
-                result, channel=channel, cdk=cdk, proxy=proxy
+                result,
+                channel=channel,
+                cdk=cdk,
+                proxy=proxy,
+                incremental_eligible=eligible,
             )
         except Exception as exc:  # noqa: BLE001 - 授权失败不阻止使用现有版本
             message = format_exception_reason(exc, stage="获取 Mirror 酱下载授权失败")
@@ -286,6 +309,7 @@ async def install_update(
             from_version=candidate.current_version,
             to_version=candidate.latest_version,
             seven_zip=find_seven_zip(install_root),
+            update_type=candidate.update_type,
         )
 
     try:
@@ -294,11 +318,43 @@ async def install_update(
         )
     except M7AUpdateApplyError as exc:
         log(f"{LABEL}更新失败：{exc}")
+        if (
+            candidate.update_type == "incremental"
+            and exc.rolled_back
+            and source == "MirrorChyan"
+        ):
+            fallback = await _retry_full_package(
+                install_root,
+                base=base,
+                result=result,
+                cdk=cdk,
+                channel=channel,
+                proxy=proxy,
+                download_dir=download_dir,
+                log=log,
+                should_abort=should_abort,
+            )
+            if fallback is not None:
+                return fallback
         return UpdateOutcome(
             **base, updated=False, message=str(exc), blocking=not exc.rolled_back
         )
     except UpdateDiscoveryError as exc:
         log(f"{LABEL}更新失败，目录未改动：{exc}")
+        if candidate.update_type == "incremental" and source == "MirrorChyan":
+            fallback = await _retry_full_package(
+                install_root,
+                base=base,
+                result=result,
+                cdk=cdk,
+                channel=channel,
+                proxy=proxy,
+                download_dir=download_dir,
+                log=log,
+                should_abort=should_abort,
+            )
+            if fallback is not None:
+                return fallback
         return UpdateOutcome(**base, updated=False, message=str(exc))
     finally:
         _discard(package)
@@ -313,6 +369,96 @@ async def install_update(
             blocking=True,
         )
 
+    message = f"{LABEL}已更新到 {applied.to_version}（{applied.changed_files} 个文件）"
+    log(message)
+    logger.success(f"三月七更新：{message}")
+    return UpdateOutcome(
+        **{**base, "current_version": applied.to_version},
+        updated=True,
+        message=message,
+    )
+
+
+async def _retry_full_package(
+    install_root: Path,
+    *,
+    base: dict,
+    result: DiscoveryResult,
+    cdk: str,
+    channel: str,
+    proxy: httpx.Proxy | None,
+    download_dir: Path,
+    log: LogFn,
+    should_abort: AbortFn | None,
+) -> UpdateOutcome | None:
+    """增量失败后改用全量包重试一次；无法回退时返回 ``None`` 让调用方上报原错误。"""
+
+    if cdk.strip() == "":
+        return None
+    log(f"{LABEL}增量更新失败，改用全量包重试")
+    try:
+        fresh = await request_full_candidate(
+            current_version=result.current_version,
+            latest_version=result.latest_version or "",
+            cdk=cdk,
+            channel=channel,
+            proxy=proxy,
+        )
+    except Exception as exc:  # noqa: BLE001 - 回退失败保留原错误
+        logger.opt(exception=True).warning(f"三月七更新：申请全量包失败：{exc}")
+        return None
+    package = cache_package_path(download_dir, fresh, proxy)
+    try:
+        package = await _download_with_space_check(
+            fresh,
+            package,
+            install_root=install_root,
+            download_dir=download_dir,
+            proxy=proxy,
+            log=log,
+            should_abort=should_abort,
+        )
+    except M7AUpdateAborted as exc:
+        log(f"{LABEL}{exc}")
+        return UpdateOutcome(**base, updated=False, message=str(exc))
+    except UpdateDiscoveryError as exc:
+        log(f"{LABEL}下载失败：{exc}")
+        return UpdateOutcome(**base, updated=False, message=str(exc))
+    if package is None:
+        return UpdateOutcome(**base, updated=False, message="磁盘余量不足，已跳过更新")
+    if should_abort and should_abort():
+        raise asyncio.CancelledError
+    try:
+        applied = await run_install_worker(
+            partial(
+                apply_package,
+                package,
+                install_root,
+                from_version=fresh.current_version,
+                to_version=fresh.latest_version,
+                seven_zip=find_seven_zip(install_root),
+                update_type="full",
+            )
+        )
+    except M7AUpdateApplyError as exc:
+        log(f"{LABEL}全量包更新失败：{exc}")
+        return UpdateOutcome(
+            **base, updated=False, message=str(exc), blocking=not exc.rolled_back
+        )
+    except UpdateDiscoveryError as exc:
+        log(f"{LABEL}全量包更新失败，目录未改动：{exc}")
+        return UpdateOutcome(**base, updated=False, message=str(exc))
+    finally:
+        _discard(package)
+    if not agent_cli(install_root).is_file():
+        message = "更新完成，但安装目录缺少 m7a.exe，请安装当前版本的三月七"
+        log(message)
+        return UpdateOutcome(
+            **{**base, "current_version": applied.to_version},
+            updated=True,
+            message=message,
+            blocking=True,
+        )
     message = f"{LABEL}已更新到 {applied.to_version}（{applied.changed_files} 个文件）"
     log(message)
     logger.success(f"三月七更新：{message}")
@@ -418,8 +564,13 @@ async def install_fresh(
         )
     if result.candidate is None and source == "MirrorChyan":
         # 首次安装没有本地版本，discover 会认为「有新版」；需要授权后才有候选。
+        # 首次安装恒取全量包，不申请增量。
         authorized = await authorize_mirror_download(
-            result, channel=channel, cdk=cdk.strip(), proxy=proxy
+            result,
+            channel=channel,
+            cdk=cdk.strip(),
+            proxy=proxy,
+            incremental_eligible=False,
         )
         if authorized.blocked_reason or authorized.candidate is None:
             return UpdateOutcome(

@@ -625,3 +625,354 @@ async def test_install_fresh_keeps_scene_when_process_still_running(
     # 现场必须保留：journal 与残留文件都还在，等用户关掉三月七后重试。
     assert journal.is_file()
     assert (root / "residue.txt").is_file()
+
+
+# ── Mirror 酱单次检查与增量更新 ───────────────────────────────────────
+
+
+def _incremental_zip(
+    target: Path,
+    *,
+    version: str = "2026.12.10",
+    root: str = "March7thAssistant_full",
+    changes: dict | None = None,
+    files: dict[str, bytes] | None = None,
+) -> None:
+    prefix = f"{root}/" if root else ""
+    payload = files
+    if payload is None:
+        payload = {
+            "assets/config/version.txt": f"v{version}".encode(),
+            "a/1.txt": b"content_a1_v2",
+            "c/5.txt": b"content_c5",
+        }
+        changes = changes or {
+            "modified": ["a/1.txt", "assets/config/version.txt"],
+            "added": ["c/5.txt"],
+            "deleted": ["b/3.txt", "b/sub/4.txt"],
+            "added_dir": ["c"],
+            "deleted_dir": ["b", "b/sub"],
+        }
+    with zipfile.ZipFile(target, "w") as archive:
+        archive.writestr("changes.json", json.dumps(changes or {}))
+        for name, data in payload.items():
+            archive.writestr(f"{prefix}{name}" if prefix else name, data)
+
+
+def _live_tree(root: Path, version: str = "v2026.12.9") -> None:
+    root.mkdir(parents=True, exist_ok=True)
+    (root / "m7a.exe").write_bytes(b"old-cli")
+    (root / "March7th Assistant.exe").write_bytes(b"old-game")
+    (root / "a").mkdir()
+    (root / "a" / "1.txt").write_bytes(b"content_a1_v1")
+    (root / "a" / "2.txt").write_bytes(b"content_a2")
+    (root / "b").mkdir()
+    (root / "b" / "3.txt").write_bytes(b"content_b3")
+    (root / "b" / "sub").mkdir()
+    (root / "b" / "sub" / "4.txt").write_bytes(b"content_b_sub_4")
+    (root / "keep.txt").write_bytes(b"user-owned")
+    _write_version(root, version)
+
+
+def test_apply_incremental_package_deletes_and_writes(tmp_path: Path) -> None:
+    install = tmp_path / "m7a"
+    _live_tree(install)
+    package = tmp_path / "patch.zip"
+    _incremental_zip(package)
+
+    result = apply_package(
+        package,
+        install,
+        from_version="v2026.12.9",
+        to_version="v2026.12.10",
+        seven_zip=None,
+        update_type="incremental",
+    )
+    assert result.to_version == "v2026.12.10"
+    assert (install / "a" / "1.txt").read_bytes() == b"content_a1_v2"
+    assert (install / "a" / "2.txt").read_bytes() == b"content_a2"
+    assert (install / "c" / "5.txt").read_bytes() == b"content_c5"
+    assert not (install / "b" / "3.txt").exists()
+    assert not (install / "b" / "sub" / "4.txt").exists()
+    assert (install / "keep.txt").read_bytes() == b"user-owned"
+    assert read_version(install) == "2026.12.10"
+    assert not has_pending_journal(install)
+
+
+def test_apply_incremental_keeps_non_empty_deleted_dir(tmp_path: Path) -> None:
+    install = tmp_path / "m7a"
+    _live_tree(install)
+    (install / "b" / "user.txt").write_bytes(b"user-owned")
+    package = tmp_path / "patch.zip"
+    _incremental_zip(package)
+
+    apply_package(
+        package,
+        install,
+        from_version="v2026.12.9",
+        to_version="v2026.12.10",
+        seven_zip=None,
+        update_type="incremental",
+    )
+    assert not (install / "b" / "3.txt").exists()
+    assert (install / "b" / "user.txt").read_bytes() == b"user-owned"
+    assert (install / "b").is_dir()
+
+
+def test_apply_incremental_failure_rolls_back_deleted_files(
+    tmp_path: Path, monkeypatch
+) -> None:
+    install = tmp_path / "m7a"
+    _live_tree(install)
+    package = tmp_path / "patch.zip"
+    _incremental_zip(package)
+    from m7a_adapter.installation import apply as apply_module
+
+    real_read = apply_module.read_version
+
+    def stale_final(root: Path) -> str:
+        if root == install:
+            return "v2026.12.9"
+        return real_read(root)
+
+    monkeypatch.setattr(apply_module, "read_version", stale_final)
+    with pytest.raises(M7AUpdateApplyError) as error:
+        apply_module.apply_package(
+            package,
+            install,
+            from_version="v2026.12.9",
+            to_version="v2026.12.10",
+            seven_zip=None,
+            update_type="incremental",
+        )
+    assert error.value.rolled_back is True
+    assert (install / "a" / "1.txt").read_bytes() == b"content_a1_v1"
+    assert (install / "b" / "3.txt").read_bytes() == b"content_b3"
+    assert (install / "b" / "sub" / "4.txt").read_bytes() == b"content_b_sub_4"
+    assert not (install / "c").exists()
+    assert not has_pending_journal(install)
+
+
+def test_apply_incremental_rejects_missing_or_bad_changes(tmp_path: Path) -> None:
+    install = tmp_path / "m7a"
+    _live_tree(install)
+    missing = tmp_path / "missing.zip"
+    _make_zip(
+        missing,
+        {"assets/config/version.txt": b"v2026.12.10"},
+        root="March7thAssistant_full",
+    )
+    with pytest.raises(Exception, match="changes.json"):
+        apply_package(
+            missing,
+            install,
+            from_version="v2026.12.9",
+            to_version="v2026.12.10",
+            seven_zip=None,
+            update_type="incremental",
+        )
+
+    escape = tmp_path / "escape.zip"
+    _incremental_zip(
+        escape,
+        changes={
+            "modified": ["a/1.txt", "../escape.txt"],
+            "added": [],
+            "deleted": [],
+        },
+    )
+    with pytest.raises(Exception, match="不安全路径"):
+        apply_package(
+            escape,
+            install,
+            from_version="v2026.12.9",
+            to_version="v2026.12.10",
+            seven_zip=None,
+            update_type="incremental",
+        )
+
+
+@pytest.mark.asyncio
+async def test_discover_mirror_single_request_with_incremental(
+    monkeypatch,
+) -> None:
+    from m7a_adapter.installation import discover as discover_module
+
+    calls: list[dict] = []
+
+    async def fake_request(rid, *, params, proxy=None, timeout=None):
+        calls.append(dict(params))
+        return {
+            "data": {
+                "version_name": "2026.12.10",
+                "release_note": "notes",
+                "url": "https://example.invalid/patch.zip",
+                "sha256": "a" * 64,
+                "update_type": "incremental",
+                "filesize": 123,
+            }
+        }
+
+    monkeypatch.setattr(discover_module, "request_mirror_resource", fake_request)
+    result = await discover_module.discover(
+        current_version="2026.12.9",
+        source="MirrorChyan",
+        channel="stable",
+        cdk="CDK",
+        incremental_eligible=True,
+    )
+    assert len(calls) == 1
+    assert calls[0]["cdk"] == "CDK"
+    assert calls[0]["current_version"] == "2026.12.9"
+    assert calls[0]["channel"] == "stable"
+    assert result.candidate is not None
+    assert result.candidate.update_type == "incremental"
+    assert result.candidate.filesize == 123
+
+
+@pytest.mark.asyncio
+async def test_discover_mirror_without_cdk_pends_download_authorization(
+    monkeypatch,
+) -> None:
+    from m7a_adapter.installation import discover as discover_module
+
+    calls: list[dict] = []
+
+    async def fake_request(rid, *, params, proxy=None, timeout=None):
+        calls.append(dict(params))
+        return {"data": {"version_name": "2026.12.10", "release_note": "notes"}}
+
+    monkeypatch.setattr(discover_module, "request_mirror_resource", fake_request)
+    result = await discover_module.discover(
+        current_version="2026.12.9",
+        source="MirrorChyan",
+        cdk="",
+        incremental_eligible=False,
+    )
+    assert len(calls) == 1
+    assert calls[0]["cdk"] == ""
+    assert "current_version" not in calls[0]
+    assert result.update_available is True
+    assert result.download_authorization_pending is True
+    assert result.blocked_reason is None
+
+
+@pytest.mark.asyncio
+async def test_install_update_falls_back_to_full_after_incremental_failure(
+    tmp_path: Path, monkeypatch
+) -> None:
+    from m7a_adapter.installation import update as update_module
+    from m7a_adapter.installation.apply import ApplyResult, M7AUpdateApplyError
+    from m7a_adapter.installation.discover import (
+        DiscoveryResult,
+        UpdateCandidate,
+    )
+
+    root = tmp_path / "m7a"
+    root.mkdir()
+    (root / "m7a.exe").write_bytes(b"m7a")
+    _write_version(root, "v2026.12.9")
+    incremental = UpdateCandidate(
+        current_version="v2026.12.9",
+        latest_version="v2026.12.10",
+        source="MirrorChyan",
+        asset_kind="zip",
+        download_url="https://example.invalid/patch.zip",
+        sha256="a" * 64,
+        update_type="incremental",
+    )
+    full = UpdateCandidate(
+        current_version="v2026.12.9",
+        latest_version="v2026.12.10",
+        source="MirrorChyan",
+        asset_kind="zip",
+        download_url="https://example.invalid/full.zip",
+        sha256="b" * 64,
+        update_type="full",
+    )
+
+    async def fake_check(*args, **kwargs):
+        return DiscoveryResult(
+            current_version="v2026.12.9",
+            latest_version="v2026.12.10",
+            update_available=True,
+            candidate=incremental,
+            incremental_requested=True,
+        )
+
+    async def fake_full(*args, **kwargs):
+        return full
+
+    async def fake_download(candidate, package, **kwargs):
+        package.parent.mkdir(parents=True, exist_ok=True)
+        package.write_bytes(b"pkg")
+        return package
+
+    applied_types: list[str] = []
+
+    def fake_apply(package, install_root, *, update_type="full", **kwargs):
+        applied_types.append(update_type)
+        if update_type == "incremental":
+            raise M7AUpdateApplyError("增量失败", rolled_back=True)
+        _write_version(install_root, "v2026.12.10")
+        return ApplyResult("v2026.12.9", "v2026.12.10", 2)
+
+    monkeypatch.setattr(update_module, "check_update", fake_check)
+    monkeypatch.setattr(update_module, "request_full_candidate", fake_full)
+    monkeypatch.setattr(update_module, "_download_with_space_check", fake_download)
+    monkeypatch.setattr(update_module, "check_no_process_running", lambda _: None)
+    monkeypatch.setattr(update_module, "check_writable", lambda _: None)
+    monkeypatch.setattr(update_module, "apply_package", fake_apply)
+    monkeypatch.setattr(update_module, "read_version", lambda _: "v2026.12.9")
+
+    outcome = await update_module.install_update(
+        root,
+        source="MirrorChyan",
+        cdk="CDK",
+        download_dir=tmp_path / "dl",
+    )
+    assert applied_types == ["incremental", "full"]
+    assert outcome.updated is True
+    assert outcome.current_version == "v2026.12.10"
+    assert outcome.blocking is False
+
+
+def test_apply_incremental_with_prefixed_manifest_paths(tmp_path: Path) -> None:
+    """清单路径带全量包顶层前缀时同样正确剥离并安装。"""
+
+    install = tmp_path / "m7a"
+    _live_tree(install)
+    package = tmp_path / "prefixed.zip"
+    with zipfile.ZipFile(package, "w") as archive:
+        archive.writestr(
+            "changes.json",
+            json.dumps(
+                {
+                    "modified": [
+                        "March7thAssistant_full/a/1.txt",
+                        "March7thAssistant_full/assets/config/version.txt",
+                    ],
+                    "added": ["March7thAssistant_full/c/5.txt"],
+                    "deleted": ["March7thAssistant_full/b/3.txt"],
+                    "added_dir": ["March7thAssistant_full/c"],
+                    "deleted_dir": ["March7thAssistant_full/b"],
+                }
+            ),
+        )
+        archive.writestr("March7thAssistant_full/a/1.txt", b"content_a1_v2")
+        archive.writestr(
+            "March7thAssistant_full/assets/config/version.txt", b"v2026.12.10"
+        )
+        archive.writestr("March7thAssistant_full/c/5.txt", b"content_c5")
+    apply_package(
+        package,
+        install,
+        from_version="v2026.12.9",
+        to_version="v2026.12.10",
+        seven_zip=None,
+        update_type="incremental",
+    )
+    assert (install / "a" / "1.txt").read_bytes() == b"content_a1_v2"
+    assert (install / "c" / "5.txt").read_bytes() == b"content_c5"
+    assert not (install / "b" / "3.txt").exists()
+    assert read_version(install) == "2026.12.10"
