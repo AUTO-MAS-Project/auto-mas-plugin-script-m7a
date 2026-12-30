@@ -368,3 +368,68 @@ def test_native_install_gate_fails_closed_and_releases(tmp_path, monkeypatch):
                 pass
     with access.installation_access(tmp_path):
         pass
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("version_b", ["2026.12.20", None])
+async def test_host_prepare_refreshes_saved_install_version_without_update(
+    isolated_app_paths, monkeypatch, tmp_path, version_b
+):
+    import yaml
+    from app.config import ConfigCollection, config_manager
+    from app.models.task import TaskItem, TaskScriptItem
+
+    store = tmp_path / "m7a-scripts.yaml"
+    scripts = ConfigCollection.build([M7AConfig], file=store)
+    await scripts.activate()
+    version_a = "2026.12.10"
+    root_a, root_b = tmp_path / "A", tmp_path / "B"
+    for root, version in ((root_a, version_a), (root_b, version_b)):
+        (root / "assets" / "config").mkdir(parents=True)
+        (root / "m7a.exe").write_bytes(b"fixture")
+        if version is not None:
+            (root / "assets" / "config" / "version.txt").write_text(
+                "v" + version, encoding="utf-8"
+            )
+    uid = scripts.add(
+        M7AConfig,
+        payload={
+            "info": {"path": str(root_a), "installed_version": version_a},
+            "updates": {"auto_update_mode": "Off"},
+        },
+    )
+    await scripts.commit()
+    config = scripts[uid]
+    # Exactly the path-only config save used by the registered-install picker.
+    config.info.path = root_b
+    await config.commit()
+    assert config.info.installed_version == version_a
+    assert config.updates.auto_update_mode == "Off"
+
+    task = TaskItem.build()
+    await task.activate()
+    item_uid = task.scripts.add(
+        TaskScriptItem, payload={"info": {"script_id": str(uid)}}
+    )
+    await task.scripts.commit()
+    item = task.scripts[item_uid]
+    install_update = AsyncMock(side_effect=AssertionError("disabled update called"))
+    monkeypatch.setattr(l3, "install_update", install_update)
+    ticket = await config.lock_x(cascade=False)
+    try:
+        await PLUGIN.decl.execution_session_prepare(item, config)
+    finally:
+        await config.unlock(ticket)
+    install_update.assert_not_awaited()
+    await config_manager.flush()
+    assert config.info.path == root_b
+    assert config.info.installed_version == (version_b or "")
+    saved = yaml.safe_load(store.read_text(encoding="utf-8"))["data"][str(uid)]
+    assert saved["info"]["installed_version"] == (version_b or "")
+    assert saved["updates"]["auto_update_mode"] == "Off"
+    assert (root_a / "assets/config/version.txt").read_text() == "v" + version_a
+    version_file_b = root_b / "assets/config/version.txt"
+    if version_b is None:
+        assert not version_file_b.exists()
+    else:
+        assert version_file_b.read_text() == "v" + version_b

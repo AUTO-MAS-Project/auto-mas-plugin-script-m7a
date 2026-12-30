@@ -139,8 +139,7 @@ class M7AExpander(UserExpander[M7AConfig]):
         await self._auto_update_if_needed(root)
         await self._flush_logs()
 
-        if not self.script_config.info.installed_version:
-            self.script_config.info.installed_version = read_version(root)
+        self.script_config.info.installed_version = read_version(root)
         await self.script_config.commit()
 
     async def _auto_update_if_needed(self, root: Path) -> None:
