@@ -378,7 +378,28 @@ async def test_worker_workflow_target_has_no_account(
     await worker.main_logic()
     assert seen[0].kind == "Workflow"
     assert seen[0].workflow == "每日"
-    assert "--account" not in seen[0].cli_args()
+    args = seen[0].cli_args()
+    assert "--account" not in args
+    # 默认开启「完成后退出游戏」：只传 Exit，不使用上游配置的关机/循环等动作。
+    assert args[args.index("--after-finish") + 1] == "Exit"
+
+
+@pytest.mark.asyncio
+async def test_worker_target_follows_close_game_after_run_switch(
+    isolated_app_paths, monkeypatch, tmp_path
+):
+    root = _install_root(tmp_path)
+    scripts, sid, user_id = await _collections(monkeypatch, root)
+    scripts[sid].run.close_game_after_run = False
+    await scripts[sid].commit()
+    expander, script_info, task_info = _expander(monkeypatch, scripts, sid, root)
+    node = _user_node(scripts[sid].users[user_id])
+    worker = M7AWorker(expander, node, scripts[sid].users[user_id])
+    worker.user_info = node
+    worker.script_info = script_info
+    worker.task_info = task_info
+    args = worker.target().cli_args()
+    assert args[args.index("--after-finish") + 1] == "None"
 
 
 @pytest.mark.asyncio

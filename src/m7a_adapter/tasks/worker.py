@@ -76,6 +76,7 @@ class M7AWorker(AutoProxyWorker):
             task=config.info.task,
             workflow=config.info.workflow,
             account=config.info.account,
+            close_game_after_run=self.expander.script_config.run.close_game_after_run,
         )
 
     def _stopped(self) -> bool:
