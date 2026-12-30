@@ -63,6 +63,16 @@ def test_task_target_always_pins_non_interactive_and_after_finish() -> None:
     assert "--force" not in args
 
 
+def test_close_game_after_run_uses_only_exit_after_finish() -> None:
+    args = RunTarget(kind="Task", task="routine", close_game_after_run=True).cli_args()
+    assert args[args.index("--after-finish") + 1] == "Exit"
+    workflow_args = RunTarget(
+        kind="Workflow", workflow="每日", close_game_after_run=True
+    ).cli_args()
+    assert workflow_args[workflow_args.index("--after-finish") + 1] == "Exit"
+    assert "--non-interactive" in args and "--json" in args
+
+
 def test_workflow_target_never_passes_account() -> None:
     args = RunTarget(kind="Workflow", workflow="每日", account="all").cli_args()
     assert args[:2] == ["--workflow-name", "每日"]
