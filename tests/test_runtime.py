@@ -1578,3 +1578,63 @@ async def test_auto_update_unknown_download_state_stops_task(
     )
     with pytest.raises(RuntimeError, match="状态无法确认"):
         await expander._auto_update_if_needed(root)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("mode", "enabled", "remaining", "admitted"),
+    [
+        (TaskMode.AUTO_PROXY, True, 0, False),
+        (TaskMode.AUTO_PROXY, True, 1, True),
+        (TaskMode.AUTO_PROXY, True, -1, True),
+        (TaskMode.AUTO_PROXY, False, 1, False),
+        (TaskMode.AUTO_PROXY, False, 0, False),
+        (TaskMode.SCRIPT_CONFIG, True, 0, True),
+        (TaskMode.SCRIPT_VIEW, False, 0, True),
+    ],
+)
+async def test_account_admission_respects_remaining_days(
+    isolated_app_paths, monkeypatch, tmp_path, mode, enabled, remaining, admitted
+):
+    """真实宿主在加锁后准入；只替换会启动上游脚本的派发步骤。"""
+    root = _install_root(tmp_path)
+    scripts, sid, _ = await _collections(monkeypatch, root)
+    script = scripts[sid]
+    user_id = script.users.add(
+        M7AUserConfig,
+        payload={
+            "info": {
+                "name": "测试剩余天数",
+                "task": "routine",
+                "enabled": enabled,
+                "remained_day": remaining,
+            }
+        },
+    )
+    await script.users.commit()
+    user_entry = script.users[user_id]
+    assert user_entry.info.remained_day == remaining
+    assert user_entry.info.enabled is enabled
+
+    script_info = _FakeScriptInfo(script)
+    script_info.info.params = {}
+    script_info._plugin_has_admitted_user = False
+    task_info = _FakeTaskBase(uid="task", status="running")
+    task_info.mode = mode
+    script_info.task_info = task_info
+    expander = M7AExpander(script_info, script)
+    node = _user_node(user_entry)
+    dispatch = AsyncMock()
+    monkeypatch.setattr(expander, "_dispatch_user", dispatch)
+
+    await expander.dispatch_users((node,))
+
+    assert dispatch.await_count == int(admitted)
+    assert script_info._plugin_has_admitted_user is admitted
+    assert node.status == ("等待" if admitted else "跳过")
+    assert user_entry.info.remained_day == remaining
+    assert user_entry.info.enabled is enabled
+    # 宿主必须归还真实账号锁，即使不准入。
+    ticket = await user_entry.try_lock_x()
+    assert ticket is not None
+    await user_entry.unlock(ticket)
