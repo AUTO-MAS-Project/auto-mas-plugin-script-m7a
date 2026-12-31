@@ -2,6 +2,10 @@
 
 本文件遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [未发布]
+
+- 三月七的 GitHub 发布信息查询支持可选的 Windows 专用凭据，默认匿名；限流时提示可用的重试时间。
+
 ## [1.0.5]
 
 - 支持从 5.10.0-beta.4 起的 AUTO-MAS 5.10 系列版本。
