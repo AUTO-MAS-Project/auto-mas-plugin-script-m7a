@@ -976,3 +976,170 @@ def test_apply_incremental_with_prefixed_manifest_paths(tmp_path: Path) -> None:
     assert (install / "c" / "5.txt").read_bytes() == b"content_c5"
     assert not (install / "b" / "3.txt").exists()
     assert read_version(install) == "2026.12.10"
+
+
+@pytest.mark.asyncio
+async def test_install_update_skips_fallback_when_local_state_changed(
+    tmp_path: Path, monkeypatch
+) -> None:
+    """增量失败前本地版本已变化（用户自行升级）时，不得用旧候选回退全量。"""
+
+    from m7a_adapter.installation import update as update_module
+    from m7a_adapter.installation.apply import M7AUpdateApplyError
+    from m7a_adapter.installation.discover import DiscoveryResult, UpdateCandidate
+
+    root = tmp_path / "m7a"
+    root.mkdir()
+    (root / "m7a.exe").write_bytes(b"m7a")
+    _write_version(root, "v2026.12.9")
+    incremental = UpdateCandidate(
+        current_version="v2026.12.9",
+        latest_version="v2026.12.10",
+        source="MirrorChyan",
+        asset_kind="zip",
+        download_url="https://example.invalid/patch.zip",
+        sha256="a" * 64,
+        update_type="incremental",
+    )
+    full_requests: list[object] = []
+
+    async def fake_check(*args, **kwargs):
+        return DiscoveryResult(
+            current_version="v2026.12.9",
+            latest_version="v2026.12.10",
+            update_available=True,
+            candidate=incremental,
+            incremental_requested=True,
+        )
+
+    async def fake_full(*args, **kwargs):
+        full_requests.append(kwargs)
+        raise AssertionError("本地状态已变化时不应申请全量回退")
+
+    async def fake_download(candidate, package, **kwargs):
+        package.parent.mkdir(parents=True, exist_ok=True)
+        package.write_bytes(b"pkg")
+        return package
+
+    def fake_apply(package, install_root, *, update_type="full", **kwargs):
+        # 应用失败时本地版本已被用户升级。
+        _write_version(install_root, "v2026.12.11")
+        raise M7AUpdateApplyError("增量失败", rolled_back=True)
+
+    monkeypatch.setattr(update_module, "check_update", fake_check)
+    monkeypatch.setattr(update_module, "request_full_candidate", fake_full)
+    monkeypatch.setattr(update_module, "_download_with_space_check", fake_download)
+    monkeypatch.setattr(update_module, "check_no_process_running", lambda _: None)
+    monkeypatch.setattr(update_module, "check_writable", lambda _: None)
+    monkeypatch.setattr(update_module, "apply_package", fake_apply)
+    monkeypatch.setattr(update_module, "read_version", lambda _: read_version(root))
+
+    outcome = await update_module.install_update(
+        root,
+        source="MirrorChyan",
+        cdk="CDK",
+        download_dir=tmp_path / "dl",
+    )
+    assert full_requests == []
+    assert outcome.updated is False
+    assert outcome.blocking is False
+    assert read_version(root) == "2026.12.11"
+
+
+@pytest.mark.asyncio
+async def test_fallback_full_rechecks_process_and_version_before_apply(
+    tmp_path: Path, monkeypatch
+) -> None:
+    """回退全量包下载完成后若程序已启动或版本变化，不再应用。"""
+
+    from m7a_adapter.installation import update as update_module
+    from m7a_adapter.installation.apply import ApplyResult, M7AUpdateApplyError
+    from m7a_adapter.installation.discover import DiscoveryResult, UpdateCandidate
+
+    root = tmp_path / "m7a"
+    root.mkdir()
+    (root / "m7a.exe").write_bytes(b"m7a")
+    _write_version(root, "v2026.12.9")
+    incremental = UpdateCandidate(
+        current_version="v2026.12.9",
+        latest_version="v2026.12.10",
+        source="MirrorChyan",
+        asset_kind="zip",
+        download_url="https://example.invalid/patch.zip",
+        sha256="a" * 64,
+        update_type="incremental",
+    )
+    full = UpdateCandidate(
+        current_version="v2026.12.9",
+        latest_version="v2026.12.10",
+        source="MirrorChyan",
+        asset_kind="zip",
+        download_url="https://example.invalid/full.zip",
+        sha256="b" * 64,
+        update_type="full",
+    )
+    full_applied = False
+
+    async def fake_check(*args, **kwargs):
+        return DiscoveryResult(
+            current_version="v2026.12.9",
+            latest_version="v2026.12.10",
+            update_available=True,
+            candidate=incremental,
+            incremental_requested=True,
+        )
+
+    async def fake_full(*args, **kwargs):
+        return full
+
+    async def fake_download(candidate, package, **kwargs):
+        package.parent.mkdir(parents=True, exist_ok=True)
+        package.write_bytes(b"pkg")
+        return package
+
+    def fake_apply(package, install_root, *, update_type="full", **kwargs):
+        nonlocal full_applied
+        if update_type == "incremental":
+            raise M7AUpdateApplyError("增量失败", rolled_back=True)
+        full_applied = True
+        _write_version(install_root, "v2026.12.10")
+        return ApplyResult("v2026.12.9", "v2026.12.10", 2)
+
+    process_started = {"value": False}
+
+    def fake_running(root_arg):
+        from m7a_adapter.installation.guards import GuardFailure
+
+        return (
+            GuardFailure("March7th Assistant.exe（PID 1）正在使用该目录")
+            if process_started["value"]
+            else None
+        )
+
+    monkeypatch.setattr(update_module, "check_update", fake_check)
+    monkeypatch.setattr(update_module, "request_full_candidate", fake_full)
+    monkeypatch.setattr(update_module, "_download_with_space_check", fake_download)
+    monkeypatch.setattr(update_module, "check_no_process_running", fake_running)
+    monkeypatch.setattr(update_module, "check_writable", lambda _: None)
+    monkeypatch.setattr(update_module, "apply_package", fake_apply)
+    monkeypatch.setattr(update_module, "read_version", lambda _: "v2026.12.9")
+
+    original_full = fake_download
+
+    async def start_process_during_fallback(candidate, package, **kwargs):
+        if candidate.update_type == "full":
+            process_started["value"] = True
+        return await original_full(candidate, package, **kwargs)
+
+    monkeypatch.setattr(
+        update_module, "_download_with_space_check", start_process_during_fallback
+    )
+    outcome = await update_module.install_update(
+        root,
+        source="MirrorChyan",
+        cdk="CDK",
+        download_dir=tmp_path / "dl",
+    )
+    assert full_applied is False
+    assert outcome.updated is False
+    assert "正在使用该目录" in outcome.message

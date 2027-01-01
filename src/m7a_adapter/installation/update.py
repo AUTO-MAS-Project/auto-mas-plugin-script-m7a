@@ -293,7 +293,7 @@ async def install_update(
     log(f"{LABEL}下载完成，开始校验并安装更新")
     validation_cancelled = threading.Event()
 
-    def apply_verified_package() -> ApplyResult:
+    def check_local_state() -> None:
         # 候选必须在最后一次异步读取之后复核；不能在此期间由上游自身更新器
         # 安装的新版本上再覆盖旧包。
         failure = check_no_process_running(install_root)
@@ -301,6 +301,9 @@ async def install_update(
             raise UpdateDiscoveryError(failure.reason)
         if not same_version(read_version(install_root), candidate.current_version):
             raise UpdateDiscoveryError("下载期间安装版本已变化，请重新检查更新")
+
+    def apply_verified_package() -> ApplyResult:
+        check_local_state()
         if validation_cancelled.is_set() or (should_abort and should_abort()):
             raise asyncio.CancelledError
         return apply_package(
@@ -312,16 +315,22 @@ async def install_update(
             update_type=candidate.update_type,
         )
 
+    local_state_changed = False
     try:
         applied = await run_install_worker(
             apply_verified_package, cancel_event=validation_cancelled
         )
     except M7AUpdateApplyError as exc:
         log(f"{LABEL}更新失败：{exc}")
+        try:
+            check_local_state()
+        except UpdateDiscoveryError:
+            local_state_changed = True
         if (
             candidate.update_type == "incremental"
             and exc.rolled_back
             and source == "MirrorChyan"
+            and not local_state_changed
         ):
             fallback = await _retry_full_package(
                 install_root,
@@ -341,7 +350,16 @@ async def install_update(
         )
     except UpdateDiscoveryError as exc:
         log(f"{LABEL}更新失败，目录未改动：{exc}")
-        if candidate.update_type == "incremental" and source == "MirrorChyan":
+        # 本地版本改变或程序已启动时不能回退全量：应让用户重新检查更新。
+        try:
+            check_local_state()
+        except UpdateDiscoveryError:
+            local_state_changed = True
+        if (
+            candidate.update_type == "incremental"
+            and source == "MirrorChyan"
+            and not local_state_changed
+        ):
             fallback = await _retry_full_package(
                 install_root,
                 base=base,
@@ -391,7 +409,11 @@ async def _retry_full_package(
     log: LogFn,
     should_abort: AbortFn | None,
 ) -> UpdateOutcome | None:
-    """增量失败后改用全量包重试一次；无法回退时返回 ``None`` 让调用方上报原错误。"""
+    """增量失败后改用全量包重试一次；无法回退时返回 ``None`` 让调用方上报原错误。
+
+    与主流程一样，下载完成后必须重新检查本地状态：期间用户已用三月七自身
+    更新器升级或已启动程序时，绝不再应用旧候选。
+    """
 
     if cdk.strip() == "":
         return None
@@ -428,18 +450,24 @@ async def _retry_full_package(
         return UpdateOutcome(**base, updated=False, message="磁盘余量不足，已跳过更新")
     if should_abort and should_abort():
         raise asyncio.CancelledError
-    try:
-        applied = await run_install_worker(
-            partial(
-                apply_package,
-                package,
-                install_root,
-                from_version=fresh.current_version,
-                to_version=fresh.latest_version,
-                seven_zip=find_seven_zip(install_root),
-                update_type="full",
-            )
+
+    def apply_verified() -> ApplyResult:
+        failure = check_no_process_running(install_root)
+        if failure:
+            raise UpdateDiscoveryError(failure.reason)
+        if not same_version(read_version(install_root), fresh.current_version):
+            raise UpdateDiscoveryError("下载期间安装版本已变化，请重新检查更新")
+        return apply_package(
+            package,
+            install_root,
+            from_version=fresh.current_version,
+            to_version=fresh.latest_version,
+            seven_zip=find_seven_zip(install_root),
+            update_type="full",
         )
+
+    try:
+        applied = await run_install_worker(apply_verified)
     except M7AUpdateApplyError as exc:
         log(f"{LABEL}全量包更新失败：{exc}")
         return UpdateOutcome(
