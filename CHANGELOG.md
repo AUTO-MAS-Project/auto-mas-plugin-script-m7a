@@ -2,7 +2,9 @@
 
 本文件遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
-## [Unreleased]
+## [1.0.6] - 2027-01-02
+
+- 跳过剩余天数为零的托管账号。
 
 - Mirror 酱检查更新改为单次 `/latest` 请求：配置 CDK 时同时取得版本、更新日志与下载地址，并按本地版本申请增量包。
 - 支持 Mirror 酱增量更新：按 `changes.json` 先删后写、复用事务备份与回滚；增量应用失败时自动改用全量包重试一次。
