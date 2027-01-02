@@ -187,7 +187,7 @@ class M7AUserConfig(UserEntry):
 
     @ui_visibility("game.game_id")
     def _game_visibility(self) -> UiVisibility:
-        """游戏由三月七自己启动；MAS 不为账号绑定或覆写游戏目标。"""
+        """账号沿用所属托管的游戏绑定，不由账号单独指定游戏目标。"""
 
         return UiVisibility.HIDE
 

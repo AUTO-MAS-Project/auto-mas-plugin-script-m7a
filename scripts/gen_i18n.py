@@ -38,6 +38,31 @@ add("config.info.label", "基本信息", "Basics", "基本情報")
 add("config.action.label", "安装与更新", "Install and update", "インストールと更新")
 add("config.run.label", "运行设置", "Run settings", "実行設定")
 add("config.updates.label", "更新设置", "Update settings", "更新設定")
+add("config.game.label", "游戏绑定", "Game binding", "ゲームの紐付け")
+add(
+    "script.config.game.game_id.label",
+    "游戏客户端",
+    "Game client",
+    "ゲームクライアント",
+)
+add(
+    "script.config.game.game_id.tip",
+    "绑定「通用 Windows 进程适配」里的游戏客户端后，由 MAS 负责启动和关闭游戏；不绑定则仍由三月七自己启动。",
+    "Bind a game client from the Windows Process Adapter and MAS starts and stops the game; leave unbound to let March7th start it.",
+    "Windows プロセスアダプターのゲームクライアントを紐付けると、ゲームの起動と終了を MAS が担当します。未設定なら三月七が起動します。",
+)
+add(
+    "script.config.game.device_id.label",
+    "游戏设备",
+    "Game device",
+    "ゲームデバイス",
+)
+add(
+    "script.config.game.device_id.placeholder",
+    "选择设备",
+    "Select a device",
+    "デバイスを選択",
+)
 add("script.config.info.name.label", "托管名称", "Managed name", "管理名")
 add(
     "script.config.info.path.label",
@@ -47,9 +72,9 @@ add(
 )
 add(
     "script.config.info.path.tip",
-    "选择包含 m7a.exe 与三月七启动器的目录。游戏由三月七自己启动，MAS 不校验游戏路径。",
-    "Pick the folder containing m7a.exe and the launcher. March7th starts the game itself; MAS does not validate the game path.",
-    "m7a.exe とランチャーを含むフォルダーを選びます。ゲームは三月七が起動し、MAS はゲームパスを検証しません。",
+    "选择包含 m7a.exe 与三月七启动器的目录。未绑定游戏客户端时由三月七自己启动，MAS 不校验游戏路径。",
+    "Pick the folder containing m7a.exe and the launcher. Without a bound game client, March7th starts the game itself; MAS does not validate the game path.",
+    "m7a.exe とランチャーを含むフォルダーを選びます。ゲームクライアントを紐付けない場合、ゲームは三月七が起動します。",
 )
 add(
     "script.config.info.installed_version.label",
@@ -324,9 +349,9 @@ add(
 )
 add(
     "script.config.run.close_game_after_run.tip",
-    "任务结束后只向三月七传「退出游戏」，不会使用上游配置的关机、睡眠或循环等完成后操作。",
-    "Only passes Exit to March7th after a run; the upstream configured shutdown, sleep, loop, or other post-run actions are never used.",
-    "実行終了後に三月七へ「ゲーム終了」だけを渡します。上流設定のシャットダウン・スリープ・ループなどは使用しません。",
+    "绑定游戏客户端时，任务结束（含失败和停止）后由 MAS 关闭游戏；未绑定时只向三月七传「退出游戏」，不会使用上游配置的关机、睡眠或循环等完成后操作。",
+    "With a bound game client, MAS closes the game after the run (including failures and stops); otherwise only Exit is passed to March7th and upstream shutdown, sleep, loop, or other post-run actions are never used.",
+    "ゲームクライアントを紐付けた場合、実行終了（失敗・停止を含む）後に MAS がゲームを終了します。未設定なら三月七へ「ゲーム終了」だけを渡し、上流設定のシャットダウン・スリープ・ループなどは使用しません。",
 )
 add(
     "user.config.info.target_kind.tip",

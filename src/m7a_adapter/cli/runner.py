@@ -62,6 +62,8 @@ class RunTarget:
     workflow: str = ""
     account: str = ""
     close_game_after_run: bool = False
+    #: 由 MAS 通过已绑定的 Windows 进程客户端接管游戏启停时，上游不得自行关闭游戏。
+    mas_manages_game: bool = False
 
     def validate(self) -> None:
         if self.kind == "Workflow":
@@ -84,9 +86,17 @@ class RunTarget:
         return label
 
     def cli_args(self) -> list[str]:
-        """固定参数：不等待按键、末行输出运行记录；完成后动作只允许 None 或 Exit。"""
+        """固定参数：不等待按键、末行输出运行记录；完成后动作只允许 None 或 Exit。
 
-        after_finish = "Exit" if self.close_game_after_run else "None"
+        游戏由 MAS 接管启停时固定传 None：关闭由 MAS 在任务收尾按设备契约执行，
+        避免上游抢关与 MAS 关闭竞争，也避免关机/睡眠等上游完成后操作。
+        """
+
+        after_finish = (
+            "Exit"
+            if self.close_game_after_run and not self.mas_manages_game
+            else "None"
+        )
         common = ["--after-finish", after_finish, "--non-interactive", "--json"]
         if self.kind == "Workflow":
             return ["--workflow-name", self.workflow.strip(), *common]

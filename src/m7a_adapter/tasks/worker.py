@@ -22,6 +22,7 @@ from m7a_adapter.config.user import M7AUserConfig
 from m7a_adapter.history import save_history
 from m7a_adapter.notify import send_result
 from m7a_adapter.tasks.expander import M7AExpander, now_iso
+from m7a_adapter.tasks.game import managed_game_device, start_game, stop_game
 
 logger = get_logger("三月七账号")
 
@@ -31,6 +32,8 @@ FLUSH_INTERVAL_SECONDS = 1.0
 RECOVERY_PROBE_TIMEOUT_SECONDS = 15.0
 #: 调度台展示的滚动窗口行数；上游完整日志仍在其安装目录的 logs/ 下。
 LOG_WINDOW_LINES = 400
+#: MAS 接管游戏启停失败时的内部退出码：不重试（启动/关闭不可恢复），按「异常」结算。
+M7A_GAME_FAILED_EXIT = -1
 
 
 def _int_or(value: object, default: int) -> int:
@@ -40,6 +43,16 @@ def _int_or(value: object, default: int) -> int:
         return int(value)  # type: ignore[arg-type]
     except (TypeError, ValueError):
         return default
+
+
+def _game_error_text(error: BaseException) -> str:
+    """控制器的 ``ReportableError`` 带用户可读消息；其余异常退回原文。"""
+
+    text = str(getattr(error, "message", "") or "").strip()
+    if text:
+        return text
+    text = str(error).strip()
+    return text or type(error).__name__
 
 
 class M7AWorker(AutoProxyWorker):
@@ -63,6 +76,9 @@ class M7AWorker(AutoProxyWorker):
         self._log_buffer: list[str] = []
         self._window: deque[str] = deque(maxlen=LOG_WINDOW_LINES)
         self._last_flush = 0.0
+        # 托管绑定了 Windows 进程客户端时由 MAS 启停游戏；未绑定时为 None，保持三月七自启。
+        self._game = managed_game_device(device)
+        self._game_attempted = False
 
     def account(self) -> M7AUserConfig:
         config = self.user_config
@@ -77,6 +93,7 @@ class M7AWorker(AutoProxyWorker):
             workflow=config.info.workflow,
             account=config.info.account,
             close_game_after_run=self.expander.script_config.run.close_game_after_run,
+            mas_manages_game=self._game is not None,
         )
 
     def _stopped(self) -> bool:
@@ -117,6 +134,16 @@ class M7AWorker(AutoProxyWorker):
                     break
                 if attempt > 1:
                     await self._push(f"第 {attempt}/{attempts} 次尝试：{label}")
+                if self._game is not None:
+                    reason = await self._ensure_game_started()
+                    if reason:
+                        last = RunResult(
+                            success=False,
+                            returncode=M7A_GAME_FAILED_EXIT,
+                            message=reason,
+                            error=reason,
+                        )
+                        break
                 attempt_ids.clear()
                 in_attempt = True
                 result = await run_target(
@@ -157,6 +184,11 @@ class M7AWorker(AutoProxyWorker):
                 ),
                 swallow_errors=True,
             )
+            await self._run_protected(self._close_game_if_needed(), swallow_errors=True)
+            raise
+        except Exception:
+            # 意外异常同样不能把由 MAS 启动的游戏留在后台。
+            await self._run_protected(self._close_game_if_needed(), swallow_errors=True)
             raise
 
         interrupted = await self._run_protected(
@@ -164,6 +196,41 @@ class M7AWorker(AutoProxyWorker):
         )
         if interrupted:
             raise asyncio.CancelledError
+        await self._run_protected(self._close_game_if_needed(), swallow_errors=True)
+
+    async def _ensure_game_started(self) -> str | None:
+        """由 MAS 按设备配置启动客户端；失败时返回用户可读原因。"""
+
+        if self._game is None:
+            return None
+        if not self._game_attempted:
+            self._game_attempted = True
+            await self._push("正在由 MAS 启动游戏")
+        try:
+            await start_game(self._game)
+        except asyncio.CancelledError:
+            raise
+        except Exception as error:  # noqa: BLE001 - 控制器的失败文案要原样告诉用户
+            return f"由 MAS 启动游戏失败：{_game_error_text(error)}"
+        await self._push("游戏已启动或已在运行，交由三月七执行")
+        return None
+
+    async def _close_game_if_needed(self) -> None:
+        """任务收尾按「完成后退出游戏」由 MAS 关闭客户端；已是离线时控制器直接返回。"""
+
+        if self._game is None or not self._game_attempted:
+            return
+        if not self.expander.script_config.run.close_game_after_run:
+            return
+        try:
+            await stop_game(self._game)
+        except asyncio.CancelledError:
+            raise
+        except Exception as error:  # noqa: BLE001 - 关闭失败不覆盖任务结果
+            logger.warning(f"由 MAS 关闭游戏失败：{error}")
+            await self._push(f"由 MAS 关闭游戏失败：{_game_error_text(error)}")
+            return
+        await self._push("已由 MAS 关闭游戏")
 
     async def _run_protected(
         self, coro: Awaitable[None], *, swallow_errors: bool

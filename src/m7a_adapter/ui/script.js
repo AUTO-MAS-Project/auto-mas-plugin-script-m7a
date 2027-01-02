@@ -1,5 +1,5 @@
 globalThis.__AUTO_MAS_PLUGIN_MODULE__ = (function () {
-  const { vue, antd, ui, controls } = globalThis.__AUTO_MAS_HOST__
+  const { vue, antd, ui, blocks, controls } = globalThis.__AUTO_MAS_HOST__
   const { computed, defineComponent, h, reactive, ref, watch } = vue
 
   const MAX_LIMIT = 9999
@@ -240,6 +240,7 @@ globalThis.__AUTO_MAS_PLUGIN_MODULE__ = (function () {
               ],
             }
           ),
+          h(blocks.GameBindingBlock, { panel }),
           h(
             ui.SectionCard,
             { variant: 'plain', title: text('updates.label') ?? 'updates' },
