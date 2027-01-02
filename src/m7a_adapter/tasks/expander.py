@@ -66,13 +66,40 @@ class M7AExpander(UserExpander[M7AConfig]):
 
     def build_worker(self, user, config, *, device: DeviceHandle | None = None):
         # 契约：L3 以 ``build_worker(user, config, *, device=None)`` 构造 L4。
+        # 账号隐藏 game 绑定、沿用托管设备，宿主派发时不另传独立设备句柄；
+        # 这里回落到 L2 交给 L3 的托管设备，供 MAS 接管游戏启停。
         from .worker import M7AWorker
 
+        if device is None:
+            device = getattr(self, "device", None)
         return M7AWorker(self, user, config, device=device)
+
+    def _game_binding_error(self) -> str | None:
+        """托管绑定了客户端游戏时核对目标类型与设备，避免静默退回三月七自启。"""
+
+        game = getattr(self.script_config, "game", None)
+        game_id = getattr(game, "game_id", "-")
+        if game_id is None or game_id == "-":
+            return None
+        games = getattr(Config, "GameConfig", None)
+        entry = games.get(game_id) if games is not None else None
+        if entry is None:
+            return "绑定的游戏目标已不存在，请重新选择游戏或取消绑定"
+        info = getattr(entry, "info", None)
+        if getattr(info, "type", None) != "client":
+            return (
+                "三月七专项只支持绑定 Windows 进程客户端"
+                "（请启用「通用 Windows 进程适配」并添加游戏可执行文件）"
+            )
+        if getattr(self, "device", None) is None:
+            return "已绑定游戏但未取得设备，请在托管设置里选择设备后重试"
+        return None
 
     async def check(self) -> str | ScriptSkip | None:
         """校验安装形态与上游环境；上游忙记良性跳过，环境未就绪记异常。"""
 
+        if reason := self._game_binding_error():
+            return reason
         try:
             root = require_install(self.script_config.info.path)
         except M7AUnsupported as error:
@@ -106,6 +133,8 @@ class M7AExpander(UserExpander[M7AConfig]):
         return None
 
     async def prepare(self) -> None:
+        if reason := self._game_binding_error():
+            raise RuntimeError(reason)
         root = require_install(self.script_config.info.path)
         self._hold_install(root)
         if is_worker():

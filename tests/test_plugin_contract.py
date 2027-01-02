@@ -25,16 +25,16 @@ def _package_dir() -> Path:
     return Path(m7a_adapter.__file__).resolve().parent
 
 
-def test_declaration_is_single_account_without_game_binding() -> None:
+def test_declaration_binds_game_only_at_script_level() -> None:
     decl = PLUGIN.decl
     assert PLUGIN.script_type_key == "M7A"
     assert decl is not None
     assert decl.script_type.__name__ == "M7AConfig"
     assert decl.user_type.__name__ == "M7AUserConfig"
     assert decl.plan_type is None
-    # 新契约：不绑定游戏由配置 UI 显隐声明，宿主据此隐藏入口并跳过设备申请。
+    # 托管可绑定 Windows 进程客户端，由 MAS 接管游戏启停；账号沿用托管设备。
     assert (
-        PLUGIN.decl.script_type()._ui_visibility("game", "game_id") == UiVisibility.HIDE
+        PLUGIN.decl.script_type()._ui_visibility("game", "game_id") == UiVisibility.SHOW
     )
     assert (
         PLUGIN.decl.user_type()._ui_visibility("game", "game_id") == UiVisibility.HIDE

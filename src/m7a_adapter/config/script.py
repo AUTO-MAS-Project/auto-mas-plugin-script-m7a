@@ -18,7 +18,6 @@ from auto_mas_core import (
     trigger,
     trigger_field,
     ui,
-    ui_visibility,
 )
 from auto_mas_core.host.models_config_shared import none_as
 from pydantic import Field
@@ -117,11 +116,9 @@ class M7AConfig(ScriptEntry):
 
     users: ConfigCollection[M7AUserConfig] = collection(M7AUserConfig)  # pyright: ignore[reportIncompatibleVariableOverride]
 
-    @ui_visibility("game.game_id")
-    def _game_visibility(self) -> UiVisibility:
-        """游戏由三月七自己启动；MAS 不绑定、不切换、不校验游戏路径。"""
-
-        return UiVisibility.HIDE
+    # 托管可绑定一个 Windows 进程客户端（通用 Windows 进程适配插件提供）。
+    # 绑定后由 MAS 按设备契约接管游戏启停；不绑定（“-”）时仍由三月七自己启动。
+    # 账号沿用托管设备，因此账号上的 game 仍隐藏。
 
     # ── 声明式动作 ──────────────────────────────────────────────────
     # 触发器处理器必须挂在本配置条目上（宿主按条目类扫描注册）。
