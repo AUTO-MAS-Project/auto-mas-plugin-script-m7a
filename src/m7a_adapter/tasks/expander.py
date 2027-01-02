@@ -21,6 +21,7 @@ from m7a_adapter.cli.errors import (  # noqa: F401
 )
 from m7a_adapter.cli.session import desktop_twin_conflict_reason, target_reason
 from m7a_adapter.config.script import M7AConfig
+from m7a_adapter.config.user import M7AUserConfig
 from m7a_adapter.installation import read_version, recover_pending
 from m7a_adapter.installation.access import installation_access
 from m7a_adapter.installation.apply import has_pending_journal
@@ -45,6 +46,14 @@ class M7AExpander(UserExpander[M7AConfig]):
         self._auto_update_done = False
         self._pending_logs: list[str] = []
         self.begin_time = datetime.now().astimezone().strftime("%Y-%m-%d %H:%M:%S")
+
+    def can_run_user(self, entry) -> bool:
+        # 新版 UserEntry 的剩余天数由专项检查，沿用原生直连账号准入规则。
+        return super().can_run_user(entry) and (
+            self.task_info.mode != TaskMode.AUTO_PROXY
+            or not isinstance(entry, M7AUserConfig)
+            or entry.info.remained_day != 0
+        )
 
     def stop_requested(self) -> bool:
         """用户已请求停止：宿主 5.10.0b2.dev2 起先标 cancelled 再取消本任务。

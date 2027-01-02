@@ -129,6 +129,13 @@ def launcher(root: Path) -> Path:
     return root / LAUNCHER
 
 
+def read_version_from_text(text: str) -> str:
+    """从版本标记文本中提取版本号；解析不到返回空串。"""
+
+    match = _VERSION.search(text)
+    return match.group(0) if match else ""
+
+
 def read_version(root: Path) -> str:
     """读取 ``assets/config/version.txt``；读不到返回空串。"""
 
@@ -136,8 +143,7 @@ def read_version(root: Path) -> str:
         text = (root / "assets" / "config" / "version.txt").read_text(encoding="utf-8")
     except OSError:
         return ""
-    match = _VERSION.search(text)
-    return match.group(0) if match else ""
+    return read_version_from_text(text)
 
 
 def normalized_version(value: str | None) -> str:
