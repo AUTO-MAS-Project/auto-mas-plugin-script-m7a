@@ -141,18 +141,31 @@ async def test_discover_without_registered_install_is_readable(
 
 
 @pytest.mark.asyncio
-async def test_discover_sets_path_and_version(tmp_path: Path, monkeypatch) -> None:
-    root = _fake_install(tmp_path / "m7a")
-    script = _script(None)
+@pytest.mark.parametrize("count", [1, 2])
+async def test_discover_reports_without_changing_path_or_version(
+    tmp_path: Path, monkeypatch, count
+) -> None:
+    old = tmp_path / "old"
+    script = _script(old)
+    script.info.installed_version = "2026.12.01"
+    roots = [_fake_install(tmp_path / f"m7a-{i}") for i in range(count)]
     monkeypatch.setattr(
         actions,
         "load_installs",
-        lambda: [SimpleNamespace(path=root, last_seen="", version="v2026.12.10")],
+        lambda: [SimpleNamespace(path=root) for root in roots],
     )
+
+    def unexpected_invalidation(_root):
+        pytest.fail("discover must not invalidate the installation cache")
+
+    monkeypatch.setattr(actions.probe, "invalidate", unexpected_invalidation)
     message = await actions.discover_install(script)
-    assert "已找到三月七安装" in message
-    assert script.info.path == root
-    assert script.info.installed_version == "2026.12.10"
+    assert f"已找到 {count} 项三月七安装" in message
+    assert all(str(root) in message for root in roots)
+    assert script.info.path == old
+    assert script.info.installed_version == "2026.12.01"
+    assert script.updates.last_result == message
+    assert script.commits == 1  # 旧入口只记录结果，不保存安装目录。
 
 
 @pytest.mark.asyncio

@@ -87,7 +87,7 @@ async def _remember(script: M7AConfig, message: str) -> None:
 
 
 async def discover_install(script: M7AConfig) -> str:
-    """把最近使用的可用已登记安装写入托管。"""
+    """兼容旧触发器，只记录查找结果；路径必须由用户选择。"""
 
     async def perform() -> str:
         candidates = [
@@ -95,16 +95,11 @@ async def discover_install(script: M7AConfig) -> str:
         ]
         if not candidates:
             raise RuntimeError("没有找到已登记的三月七安装，请手动选择安装目录")
-        root = candidates[0].path
-        script.info.path = root
-        script.info.installed_version = read_version(root)
-        await script.commit()
-        probe.invalidate(root)
-        message = f"已找到三月七安装：{root}"
-        if len(candidates) > 1:
-            others = "、".join(str(entry.path) for entry in candidates[1:])
-            message += f"（另有登记：{others}；如需改用，请直接选择目录）"
-        return message
+        locations = "、".join(str(entry.path) for entry in candidates)
+        return (
+            f"已找到 {len(candidates)} 项三月七安装：{locations}。"
+            "请在专项页面确认选择，或手动选择安装目录。"
+        )
 
     return await _run_action(script, "discover", perform)
 
