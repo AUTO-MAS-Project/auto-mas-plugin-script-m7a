@@ -2,6 +2,11 @@
 
 本文件遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [Unreleased]
+
+- Mirror 酱检查更新改为单次 `/latest` 请求：配置 CDK 时同时取得版本、更新日志与下载地址，并按本地版本申请增量包。
+- 支持 Mirror 酱增量更新：按 `changes.json` 先删后写、复用事务备份与回滚；增量应用失败时自动改用全量包重试一次。
+
 ## [1.0.5]
 
 - 支持从 5.10.0-beta.4 起的 AUTO-MAS 5.10 系列版本。

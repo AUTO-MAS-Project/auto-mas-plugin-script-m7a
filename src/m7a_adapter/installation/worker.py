@@ -17,7 +17,8 @@ async def run_install_worker[T](
     """安装和回滚一旦开始，取消也要等写入结束，才能释放目录锁。"""
 
     # 由本协程持有而不是游离任务：取消时仍等文件写入收尾，再交还取消。
-    worker = asyncio.gather(asyncio.to_thread(operation))
+    # 不用 gather：它返回单元素列表，会把 ``ApplyResult`` 之类的返回值包错。
+    worker = asyncio.ensure_future(asyncio.to_thread(operation))
     try:
         return await asyncio.shield(worker)
     except asyncio.CancelledError:

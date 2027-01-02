@@ -1,7 +1,9 @@
 """版本发现：查最新版本并解析出下载地址。
 
-Mirror 酱的免 CDK 接口是**版本权威**。下载源只决定字节从哪来，不参与版本判断，
+Mirror 酱接口是**版本权威**。下载源只决定字节从哪来，不参与版本判断，
 也**绝不自动分流**：选了 Mirror 酱而 CDK 不可用时报错跳过，不悄悄换成 GitHub。
+每次检查只请求一次 ``/latest``：有 CDK 就带上，并按本机是否可增量传入
+``current_version``，用响应的 ``update_type`` 决定按全量还是增量安装。
 
 唯一的例外是「用户选了 GitHub 而 Mirror 酱不可达」：此时回退查 GitHub 自己的
 release 接口。字节仍来自用户选定的源，所以不违反上面那条。
@@ -48,6 +50,8 @@ class _LatestVersion:
     release_note: str = ""
     download_url: str = ""
     sha256: str = ""
+    update_type: str = "full"
+    filesize: int = 0
     blocked_reason: str | None = None
 
 
@@ -62,6 +66,9 @@ class UpdateCandidate:
     download_url: str
     sha256: str = ""
     release_note: str = ""
+    #: Mirror 酱更新包类型："full" | "incremental"。
+    update_type: str = "full"
+    filesize: int = 0
 
 
 @dataclass(frozen=True)
@@ -74,7 +81,10 @@ class DiscoveryResult:
     candidate: UpdateCandidate | None = None
     #: 下载受阻原因（CDK 失效、源不给地址等），不因本地已是最新版而丢弃。
     blocked_reason: str | None = None
+    #: 免 CDK 检查没有下载地址；下载前需带 CDK 申请授权。
     download_authorization_pending: bool = False
+    #: 本次检查是否已向 Mirror 酱申请增量包（传了 current_version）。
+    incremental_requested: bool = False
 
     @property
     def installable(self) -> bool:
@@ -86,6 +96,8 @@ class DiscoveryResult:
             return self.blocked_reason
         if not self.update_available:
             return f"已是最新版本 {self.current_version or ''}".strip()
+        if self.download_authorization_pending:
+            return f"发现新版本 {self.latest_version}；下载需要有效的 Mirror 酱 CDK"
         if self.candidate is None:
             return f"发现新版本 {self.latest_version}，但当前不可安装"
         return f"发现新版本 {self.latest_version}"
@@ -115,14 +127,32 @@ async def discover(
     proxy: httpx.Proxy | None = None,
     seven_zip_available: bool = False,
     for_download: bool = False,
+    incremental_eligible: bool = False,
 ) -> DiscoveryResult:
-    """查出是否有新版，以及能不能从用户选的源装上。"""
+    """查出是否有新版，以及能不能从用户选的源装上。
 
+    Mirror 酱每次检查只请求一次 ``/latest``：配置了 CDK 就带上，同时按
+    ``incremental_eligible`` 传入 ``current_version`` 以申请增量包；响应的
+    ``update_type`` 决定安装方式。不可增量时传空 ``current_version`` 取全量包。
+
+    ``cdk`` 为空时按免 CDK 检查：响应通常只有版本与更新日志，没有 ``url``；
+    此时 ``for_download=False`` 的检查不会直接阻塞，而是标记
+    ``download_authorization_pending``，留给下载前再申请授权。
+    """
+
+    # 只有本地版本可解析且来源可信时才申请增量；否则留空，让 Mirror 酱返回全量。
+    requested_version = (
+        current_version
+        if incremental_eligible and _version_parseable(current_version)
+        else None
+    )
+    # 选了 Mirror 酱时，检查更新只请求一次 /latest：有 CDK 就带上（同时拿到
+    # 地址与 update_type），没有也照常查版本。
     latest = await _query_latest(
-        current_version=current_version,
+        current_version=requested_version,
         source=source,
         channel=channel,
-        cdk="",
+        cdk=cdk if source == "MirrorChyan" else "",
         proxy=proxy,
     )
 
@@ -138,6 +168,7 @@ async def discover(
         "current_version": current_version,
         "latest_version": latest.version,
         "update_available": True,
+        "incremental_requested": bool(requested_version),
     }
 
     if latest.blocked_reason:
@@ -146,15 +177,25 @@ async def discover(
     kind, asset = select_asset_name(can_extract_7z=seven_zip_available)
 
     if source == "MirrorChyan":
-        cdk = cdk.strip()
-        if not cdk:
-            return DiscoveryResult(**base, blocked_reason=_MISSING_MIRROR_DOWNLOAD)
-        result = DiscoveryResult(**base, download_authorization_pending=True)
-        if for_download:
-            return await authorize_mirror_download(
-                result, channel=channel, cdk=cdk, proxy=proxy
-            )
-        return result
+        if not latest.download_url:
+            if for_download:
+                return DiscoveryResult(**base, blocked_reason=_MISSING_MIRROR_DOWNLOAD)
+            # 查询阶段不因缺 CDK 报错：先给出可更新的版本信息，下载前再申请授权。
+            return DiscoveryResult(**base, download_authorization_pending=True)
+        return DiscoveryResult(
+            **base,
+            candidate=UpdateCandidate(
+                current_version=current_version,
+                latest_version=latest.version,
+                source="MirrorChyan",
+                asset_kind="zip",
+                download_url=latest.download_url,
+                sha256=latest.sha256,
+                release_note=latest.release_note,
+                update_type=latest.update_type,
+                filesize=latest.filesize,
+            ),
+        )
 
     url, sha = await _github_asset(latest.version, asset, proxy=proxy)
     if not url:
@@ -187,18 +228,35 @@ async def authorize_mirror_download(
     channel: str,
     cdk: str,
     proxy: httpx.Proxy | None,
+    incremental_eligible: bool = False,
 ) -> DiscoveryResult:
-    """只为已查到且即将下载的新版签发一次性全量包地址。"""
+    """免 CDK 检查后，下载前带 CDK 申请同一个新版的一次性下载地址。"""
 
     assert result.download_authorization_pending
+    cdk = cdk.strip()
+    if not cdk:
+        return replace(
+            result,
+            download_authorization_pending=False,
+            blocked_reason=_MISSING_MIRROR_DOWNLOAD,
+        )
+    requested_version = (
+        result.current_version
+        if incremental_eligible and _version_parseable(result.current_version)
+        else None
+    )
     authorized = await _query_latest(
-        current_version=result.current_version,
+        current_version=requested_version,
         source="MirrorChyan",
         channel=channel,
-        cdk=cdk.strip(),
+        cdk=cdk,
         proxy=proxy,
     )
-    result = replace(result, download_authorization_pending=False)
+    result = replace(
+        result,
+        download_authorization_pending=False,
+        incremental_requested=bool(requested_version),
+    )
     if authorized.blocked_reason:
         return replace(result, blocked_reason=authorized.blocked_reason)
     if authorized.version != result.latest_version:
@@ -215,7 +273,49 @@ async def authorize_mirror_download(
             download_url=authorized.download_url,
             sha256=authorized.sha256,
             release_note=authorized.release_note,
+            update_type=authorized.update_type,
+            filesize=authorized.filesize,
         ),
+    )
+
+
+async def request_full_candidate(
+    *,
+    current_version: str | None,
+    latest_version: str,
+    cdk: str,
+    channel: str,
+    proxy: httpx.Proxy | None,
+) -> UpdateCandidate:
+    """回退或首次安装时重新申请一次性全量包地址（不传 ``current_version``）。"""
+
+    cdk = cdk.strip()
+    if not cdk:
+        raise UpdateDiscoveryError(_MISSING_MIRROR_DOWNLOAD)
+    try:
+        latest = await _query_mirrorchyan(
+            current_version=None,
+            channel=channel,
+            cdk=cdk,
+            proxy=proxy,
+        )
+    except Exception as exc:  # noqa: BLE001 - 统一成可预期发现错误
+        reason = format_exception_reason(exc, stage="申请 Mirror 酱全量包失败")
+        raise UpdateDiscoveryError(reason) from exc
+    if latest.version != latest_version:
+        raise UpdateDiscoveryError("Mirror 酱最新版本已变化，请重新检查更新")
+    if not latest.download_url:
+        raise UpdateDiscoveryError(_MISSING_MIRROR_DOWNLOAD)
+    return UpdateCandidate(
+        current_version=current_version,
+        latest_version=latest.version,
+        source="MirrorChyan",
+        asset_kind="zip",
+        download_url=latest.download_url,
+        sha256=latest.sha256,
+        release_note=latest.release_note,
+        update_type="full",
+        filesize=latest.filesize,
     )
 
 
@@ -265,6 +365,30 @@ async def _query_latest(
         return _LatestVersion(version=version)
 
 
+def _version_parseable(value: str | None) -> bool:
+    if not value:
+        return False
+    try:
+        Version(str(value).lstrip("v"))
+    except InvalidVersion:
+        return False
+    return True
+
+
+def _update_type(data: dict) -> str:
+    kind = str(data.get("update_type") or "").strip().lower()
+    return "incremental" if kind == "incremental" else "full"
+
+
+def _filesize(data: dict) -> int:
+    raw = data.get("filesize")
+    try:
+        size = int(raw) if raw is not None and not isinstance(raw, bool) else 0
+    except (TypeError, ValueError, OverflowError):
+        return 0
+    return size if size > 0 else 0
+
+
 async def _query_mirrorchyan(
     *,
     current_version: str | None,
@@ -273,12 +397,13 @@ async def _query_mirrorchyan(
     proxy: httpx.Proxy | None,
 ) -> _LatestVersion:
     params: dict[str, str] = {"user_agent": _USER_AGENT, "channel": channel or "stable"}
-    # 故意不带 current_version：带上后 Mirror 酱返回增量包（顶层多一个
-    # changes.json，程序在 March7thAssistant_full/ 下且只含变动文件），安装
-    # 逻辑按全量包处理，会把整个目录装成子目录或拒装。不带时返回的全量包与
-    # GitHub 发布附件逐字节一致。是否有新版由本地比较版本号决定，不依赖此参数。
-    if cdk:
-        params["cdk"] = cdk
+    # 文档要求始终传 cdk：有订阅码就带值，没有也传空串。
+    params["cdk"] = cdk.strip()
+    # 只有确认本机可增量时才带 current_version；带上后 Mirror 酱在增量包已
+    # 就绪时返回 update_type=incremental（顶层 changes.json，程序在
+    # March7thAssistant_full/ 下且只含变动文件），否则仍返回全量包。
+    if current_version:
+        params["current_version"] = current_version
     # rid 是单平台：带 os/arch 会 404，实测确认，别加。
 
     payload = await request_mirror_resource(
@@ -299,6 +424,8 @@ async def _query_mirrorchyan(
         release_note=str(data.get("release_note") or ""),
         download_url=str(data.get("url") or ""),
         sha256=str(data.get("sha256") or ""),
+        update_type=_update_type(data),
+        filesize=_filesize(data),
     )
 
 
@@ -374,6 +501,8 @@ __all__ = [
     "DiscoveryResult",
     "UpdateDiscoveryError",
     "UpdateCandidate",
+    "authorize_mirror_download",
     "discover",
     "is_newer",
+    "request_full_candidate",
 ]
